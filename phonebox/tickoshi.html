@@ -287,11 +287,30 @@ async function loadMarket() {
     setPrice(row.current_price);
     return true;
   } catch (e) {
-    // mempool.space quotes USD, EUR, GBP and JPY; the CoinGecko retry stays due either way
+    // CoinGecko and alternative.me have certificates that Android before 7.1.1 does not trust; mempool.space works there.
+    // It quotes USD, EUR, GBP and JPY. The CoinGecko retry stays due either way.
     const p = (await getJson(MEMPOOL + 'v1/prices'))[CUR];
-    if (p > 0) setPrice(p);
+    if (p > 0) {
+      setPrice(p);
+      if (uses('chart', 'ath', 'change')) await loadHistory().catch(() => {});
+      if (past.high) D.ath = Math.min(0, (p / past.high - 1) * 100);
+      if (past.dayAgo) D.change = (p / past.dayAgo - 1) * 100;
+    }
     return false;
   }
+}
+/** Chart, all-time high and the price a day ago from mempool.space's hourly history: about 210 KB, so once an hour. */
+const past = { due: 0, high: null, dayAgo: null };
+async function loadHistory() {
+  if (Date.now() < past.due) return;
+  past.due = Date.now() + 600e3; // when it fails
+  const rows = (await getJson(MEMPOOL + 'v1/historical-price?currency=' + CUR)).prices
+    .filter((x) => x[CUR] > 0).sort((a, b) => a.time - b.time);
+  const day = Date.now() / 1000 - 86400, recent = rows.filter((x) => x.time >= day);
+  past.high = rows.reduce((m, x) => Math.max(m, x[CUR]), 0) || null;
+  past.dayAgo = recent.length > 20 ? recent[0][CUR] : null; // not from a history with hours missing
+  if (recent.length > 1) D.spark = recent.map((x) => x[CUR]);
+  past.due = Date.now() + 3600e3;
 }
 async function loadNetwork() {
   const jobs = [];

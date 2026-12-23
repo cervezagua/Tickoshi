@@ -15,6 +15,9 @@ split-flap digits and flashes as the desktop widget, sideways or upright.
 The page reads its data over the phone's own internet connection. A phone that is only on USB has none: turn on its
 Wi-Fi, or run the script below on the computer.
 
+On Android older than 7.1.1 the phone doesn't trust the certificates of CoinGecko and alternative.me. The price, chart,
+24h change and all-time high then come from mempool.space (USD, EUR, GBP and JPY), and F&G needs the script below.
+
 ## Settings
 
 Select the widget on the Tickoshi page. Its HTML has a `SETTINGS` block near the top, after the long font line:
@@ -38,7 +41,7 @@ port 8765.
 | Who | Host | For |
 |---|---|---|
 | Phone | `api.coingecko.com` | Price, 24h change, chart, all-time high |
-| Phone | `mempool.space` | Fees, blocks, difficulty, hashrate, mempool, and the price when CoinGecko fails (not TRY or RUB) |
+| Phone | `mempool.space` | Fees, blocks, difficulty, hashrate, mempool, and the price, chart, 24h change and all-time high when CoinGecko fails (not TRY or RUB) |
 | Phone | `api.alternative.me` | Fear & Greed |
 | Computer, only with the script | The three hosts above | The same data |
 | Computer, only with the script | `bitcoinmagazine.com`, `www.coindesk.com`, `cointelegraph.com` | Headlines |
