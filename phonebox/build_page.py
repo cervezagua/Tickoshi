@@ -20,7 +20,14 @@ html = html.replace("/*FONT*/", "@font-face { font-family: TickoshiFace; font-we
 options = {"html": html, "url": "", "transparent": True, "swipe": True, "spectrum": False}
 page = {
     "id": "tickoshi", "title": "Tickoshi", "icon": "\u20bf", "enabled": True, "upright": True,
-    "widgets": [{"id": "tickoshi", "type": "html", "x": 0, "y": 0, "w": 12, "h": 6,
+    # The Command widget has PhoneBox fetch what the phone can't: the headlines, and Fear & Greed for old Android. It runs
+    # while the page is on screen and lies behind the ticker, which covers it. First in the list, so it is drawn first.
+    "widgets": [{"id": "tickoshi-fetch", "type": "command", "x": 5, "y": 2, "w": 2, "h": 1,
+                 "upright": {"x": 2, "y": 5, "w": 2, "h": 1},
+                 "options": {"title": "Tickoshi", "interval": 600,
+                             "command": (HERE / "fetch.ps1").read_text(encoding="utf-8").strip(),
+                             "commandUnix": (HERE / "fetch.sh").read_text(encoding="utf-8").strip()}},
+                {"id": "tickoshi", "type": "html", "x": 0, "y": 0, "w": 12, "h": 6,
                  "upright": {"x": 0, "y": 0, "w": 6, "h": 12}, "options": options}],
 }
 export = {"phonebox": "pages", "version": 1, "pages": [page]}

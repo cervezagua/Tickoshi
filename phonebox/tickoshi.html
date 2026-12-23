@@ -15,7 +15,7 @@ const SETTINGS = {
 </script>
 <style>
   /*FONT*/
-  body { background: transparent; }
+  body { background: #08080a; } /* until the first picture: a Command widget sits behind this one */
   canvas { display: block; width: 100vw; height: 100vh; }
 </style>
 <canvas id="face"></canvas>
@@ -36,8 +36,11 @@ const [HI, LO] = (BORDERS[SETTINGS.border] || BORDERS.Gold).map(rgb);
 const MATTE = SETTINGS.finish === 'Matte';
 const WHITE = [255, 255, 255], SILVER = [196, 200, 210], BLACK = [0, 0, 0], FACE = [8, 8, 10];
 const UP = [24, 197, 88], DOWN = [230, 59, 59];
-const NEWS_KEY = 'tickoshi-news', DATA_KEY = 'tickoshi-data'; // both sent by tickoshi_feed.py
-const OFFLINE = ["No data: this phone can't reach the internet", 'Turn on its Wi-Fi, or run tickoshi_feed.py on the computer'];
+// Values the computer hands over through PhoneBox: the first two come from the Command widget behind this one
+// (fetch.ps1, fetch.sh), all but FNG_KEY from tickoshi_feed.py
+const NEWS_KEY = 'tickoshi-news', FNG_KEY = 'tickoshi-fng', DATA_KEY = 'tickoshi-data';
+const FNG_URL = 'https://api.alternative.me/fng/?limit=1';
+const OFFLINE = ["No data: this phone can't reach the internet", 'Turn on its Wi-Fi'];
 const FONT = 'TickoshiFace, "Segoe UI", Roboto, sans-serif';
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -345,7 +348,7 @@ async function loadHash() {
   return true;
 }
 async function loadFng() {
-  const row = (await getJson('https://api.alternative.me/fng/?limit=1')).data[0], v = parseInt(row.value, 10);
+  const row = (await getJson(FNG_URL)).data[0], v = parseInt(row.value, 10);
   if (!(v >= 0 && v <= 100)) return false;
   D.fng = { value: v, label: String(row.value_classification || '').slice(0, 14) };
   return true;
@@ -462,6 +465,7 @@ function build() {
   }
   const { rows, kt } = best, kb = Math.min(kp, kt), fp = 6 * kb, gap = 8 * kb, inner = W - 2 * fp;
   const th = 58 * kt, total = 2 * fp + 118 * kp + rows.length * (th + 8 * kt), y0 = Math.round(Math.max(0, (H - total) / 2));
+  document.body.style.background = 'transparent';
   scene = { W, H: total, inset, y0, kb, rest: chassis(W, total, kb), digits: [], fixed: [], tiles: [], news: null, dirty: true };
   // price row: the desktop widget's widths, stretched evenly when the page is wider
   const stretch = (inner - (digits + 1) * gap) / (natural - (digits + 1) * 8), y = y0 + fp;
@@ -621,15 +625,26 @@ if ('IntersectionObserver' in window) new IntersectionObserver((e) => {
 document.addEventListener('visibilitychange', back);
 let resizing = 0;
 addEventListener('resize', () => { clearTimeout(resizing); resizing = setTimeout(build, 80); });
+/** Headlines, newest first, from lines of "title TAB date TAB bitcoin" (the last only for a feed that covers other coins). */
+function titles(text) {
+  const rows = text.split('\n').map((line) => {
+    const [raw, date, only] = line.split('\t');
+    // the document is never shown: it only turns markup and entities into plain text
+    const doc = new DOMParser().parseFromString(raw.replace(/<!\[CDATA\[|\]\]>/g, ''), 'text/html');
+    return { title: doc.body.textContent.replace(/\s+/g, ' ').trim(), at: Date.parse(date) || 0, only: !!(only && only.trim()) };
+  }).filter((r) => r.title && (!r.only || /\b(bitcoin|btc)\b/i.test(r.title)));
+  return [...new Set(rows.sort((a, b) => b.at - a.at).map((r) => r.title))];
+}
 if (window.phonebox) window.phonebox.on('push', (items) => {
-  const sent = items && items[DATA_KEY], fresh = (sent && sent.data && sent.data.responses) || {};
+  const sent = items && items[DATA_KEY], fresh = { ...((sent && sent.data && sent.data.responses) || {}) };
+  if (items && items[FNG_KEY]) fresh[FNG_URL] = items[FNG_KEY].data;
   if (JSON.stringify(fresh) !== JSON.stringify(relay)) {
     relay = fresh;
     // a phone with internet of its own keeps to its own timetable
     if (relayed || JOBS.some((j) => j.failed || j.busy)) { for (const j of JOBS) { j.due = 0; j.stale = !!j.busy; } tick(); }
   }
   const item = items && items[NEWS_KEY], data = item && item.data;
-  const news = (data && Array.isArray(data.items) ? data.items : []).filter((s) => typeof s === 'string' && s.trim()).slice(0, 15).map((s) => s.trim().slice(0, 110));
+  const news = (typeof data === 'string' ? titles(data) : data && Array.isArray(data.items) ? data.items : []).filter((s) => typeof s === 'string' && s.trim()).slice(0, 15).map((s) => (s.trim().length > 110 ? s.trim().slice(0, 109).trim() + '…' : s.trim()));
   if (news.join('\n') === D.news.join('\n')) return;
   D.news = news;
   if (scene) build();

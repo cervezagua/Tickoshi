@@ -46,12 +46,12 @@
   <div class="side">
     <div class="row"><button id="land" aria-pressed="true">Sideways</button><button id="up" aria-pressed="false">Upright</button></div>
     <div class="stage" id="stage"></div>
-    <p class="note">Preview with sample numbers.</p>
+    <p class="note">Preview with sample numbers. News needs the page added with <b>Download as a new page</b>: that file includes the Command widget that fetches the headlines. After that, <b>Copy for PhoneBox</b> is enough for changes.</p>
     <div class="row"><button class="main" id="copy">Copy for PhoneBox</button><button id="save">Download as a new page</button></div>
     <p id="said" role="status"></p>
     <h2>Then, in PhoneBox's settings</h2>
     <ol class="steps">
-      <li>Select the widget on your Tickoshi page.</li>
+      <li>Select the large Custom HTML widget on your Tickoshi page.</li>
       <li>Click in its <b>HTML</b> box, select everything (Ctrl+A, or ⌘A on a Mac) and paste.</li>
       <li>Click <b>Save</b>.</li>
     </ol>
@@ -61,10 +61,10 @@
 <script>
 'use strict';
 const PAGE = JSON.parse(document.getElementById('page').textContent);
-const SOURCE = PAGE.pages[0].widgets[0].options.html;
+const SOURCE = PAGE.pages[0].widgets.find((w) => w.type === 'html').options.html;
 const TILES = {
-  fees: ['Fees', 'Low, medium and high'], news: ['News', 'Needs tickoshi_feed.py running on the computer'],
-  chart: ['Chart', 'Price over the last 24 hours'], fng: ['Fear & Greed', 'On Android older than 7.1.1, needs tickoshi_feed.py'],
+  fees: ['Fees', 'Low, medium and high'], news: ['News', 'Headlines from three Bitcoin news sites'],
+  chart: ['Chart', 'Price over the last 24 hours'], fng: ['Fear & Greed', 'Market mood, from 0 to 100'],
   ath: ['All-time high', 'How far the price is below it'], height: ['Block height', ''], blockage: ['Last block', 'How long ago it was mined'],
   hash: ['Hashrate', ''], sats: ['Sats', 'How many one unit of your currency buys'], change: ['24h change', ''],
   halving: ['Halving', 'Days until the next one'], diff: ['Difficulty', 'Expected change at the next adjustment'], mempool: ['Mempool', 'Size of the waiting transactions'] };
@@ -175,7 +175,7 @@ $('copy').onclick = async () => {
 };
 $('save').onclick = () => {
   const page = clone(PAGE);
-  page.pages[0].widgets[0].options.html = output();
+  page.pages[0].widgets.find((w) => w.type === 'html').options.html = output();
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(page, null, 1)], { type: 'application/json' }));
   a.download = 'tickoshi-page.json'; a.click();
