@@ -132,7 +132,7 @@ function sample() {
   const rate = { USD: 1, EUR: 0.94, GBP: 0.78, JPY: 161.8, TRY: 48, RUB: 95 };
   const answers = [
     ['coingecko', [{ current_price: 47210, price_change_percentage_24h: 5.1, ath_change_percentage: -62.6, sparkline_in_7d: { price: spark } }]],
-    ['fees/recommended', { hourFee: 4, halfHourFee: 6, fastestFee: 9 }], ['difficulty-adjustment', { difficultyChange: -4.7, nextRetargetHeight: 982000, remainingBlocks: 720 }],
+    ['fees/precise', { hourFee: 4, halfHourFee: 6, fastestFee: 9 }], ['difficulty-adjustment', { difficultyChange: -4.7, nextRetargetHeight: 982000, remainingBlocks: 720 }],
     ['v1/blocks', [{ height: 981280, timestamp: now - 190 }]], ['hashrate', { currentHashrate: 869e18 }], ['api/mempool', { vsize: 40.9e6 }],
     ['fng', { data: [{ value: '61', value_classification: 'Greed' }] }]];
   window.fetch = (url) => {

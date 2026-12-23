@@ -316,7 +316,7 @@ async function loadHistory() {
 }
 async function loadNetwork() {
   const jobs = [];
-  if (uses('fees')) jobs.push(getJson(MEMPOOL + 'v1/fees/recommended').then((f) => {
+  if (uses('fees')) jobs.push(getJson(MEMPOOL + 'v1/fees/precise').then((f) => {
     D.fees = { low: f.hourFee, med: f.halfHourFee, high: f.fastestFee };
   }));
   if (uses('mempool')) jobs.push(getJson(MEMPOOL + 'mempool').then((m) => { if (isNum(m.vsize)) D.mempool = m.vsize / 1e6; }));
@@ -335,7 +335,7 @@ async function loadNetwork() {
     }
   })());
   // one endpoint failing must not blank the others
-  const done = await Promise.all(jobs.map((j) => j.then(() => true, () => false)));
+  const done = await Promise.all(jobs.map((j) => j.then(() => { refresh(); return true; }, () => false)));
   return done.every(Boolean);
 }
 async function loadHash() {
@@ -381,7 +381,13 @@ function signed(v) {
   const digits = Math.abs(v) < 10 ? 2 : 1, s = Math.abs(v).toFixed(digits);
   return Number(s) === 0 ? s : (v < 0 ? '-' : '+') + s;
 }
-const fee = (v) => (isNum(v) ? String(v >= 10 ? Math.round(v) : Math.round(v * 10) / 10) : '--');
+/** As on mempool.space's homepage: whole numbers from 1 up, one decimal below that, two below 0.1. */
+function fee(v) {
+  if (!isNum(v)) return '--';
+  const n = Math.round(v * 1000); // the feed carries at most three decimals
+  if (n >= 1000) return String(Math.floor((n + 500) / 1000));
+  return n >= 100 ? (Math.floor((n + 50) / 100) / 10).toFixed(1) : (Math.floor((n + 5) / 10) / 100).toFixed(2);
+}
 function fngColor(v) {
   return v < 25 ? DOWN : v < 45 ? [247, 147, 26] : v < 55 ? null : v < 75 ? [150, 220, 120] : UP;
 }

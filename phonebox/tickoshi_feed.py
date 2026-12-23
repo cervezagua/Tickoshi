@@ -48,7 +48,7 @@ def sources(currency):
         ("https://api.coingecko.com/api/v3/coins/markets?ids=bitcoin&sparkline=true&vs_currency=" + currency.lower(),
          120, trim_market),
         (mempool + "v1/prices", 300, same),
-        (mempool + "v1/fees/recommended", 60, same),
+        (mempool + "v1/fees/precise", 60, same),
         (mempool + "mempool", 60, lambda d: {"vsize": d["vsize"]}),
         (mempool + "v1/difficulty-adjustment", 60, same),
         (mempool + "v1/blocks", 60, lambda d: [{"height": d[0]["height"], "timestamp": d[0]["timestamp"]}]),
