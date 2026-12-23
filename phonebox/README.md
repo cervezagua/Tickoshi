@@ -20,8 +20,11 @@ On Android older than 7.1.1 the phone doesn't trust the certificates of CoinGeck
 
 ## Settings
 
-Select the widget on the Tickoshi page. Its HTML starts with a `SETTINGS` block:
-currency, border colour, finish, which tiles to show and in what order, the price interval and the two flashes.
+Open `tickoshi-setup.html` in a browser on the computer. It has buttons for the currency, colour, finish, tiles, price
+interval and flashes, with a preview. Click **Copy for PhoneBox**, then paste over everything in the widget's **HTML**
+box in PhoneBox's settings and click **Save**.
+
+The same choices can be edited by hand: the widget's HTML starts with a `SETTINGS` block.
 
 ## The computer script
 
@@ -50,5 +53,6 @@ Nothing is requested while another page is on screen.
 
 ## Changing it
 
-Edit `tickoshi.html`, then run `python3 build_page.py` to rebuild `tickoshi-page.json`. The page carries a subset of
+Edit `tickoshi.html` or `setup.html`, then run `python3 build_page.py` to rebuild `tickoshi-page.json` and
+`tickoshi-setup.html`. The page carries a subset of
 DejaVu Sans Bold ([licence](FONT-LICENSE.txt)).

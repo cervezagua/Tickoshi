@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tickoshi page setup</title>
+<style>
+  :root { color-scheme: dark; --gold: #c9a84c; --line: #2b2c31; --soft: #a4a7b1; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0b0b0d; color: #ececf0; font: 16px/1.5 system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1240px; margin: 0 auto; padding: 24px 20px 48px; display: grid; gap: 28px 36px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
+  h1 { font-size: 24px; margin: 0; grid-column: 1 / -1; }
+  h2 { font-size: 16px; margin: 0 0 8px; }
+  section { margin-bottom: 24px; }
+  button, select { font: inherit; color: inherit; background: #17181b; border: 1px solid var(--line); border-radius: 8px; min-height: 42px; padding: 6px 14px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--gold); }
+  button:disabled { opacity: .3; cursor: default; }
+  :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; }
+  [aria-pressed=true], .main { background: var(--gold); border-color: var(--gold); color: #131108; font-weight: 600; }
+  ol { list-style: none; margin: 0; padding: 0; }
+  #tiles li { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+  #tiles span { flex: 1; min-width: 0; }
+  small, .note { color: var(--soft); font-size: 14px; }
+  small { display: block; line-height: 1.35; }
+  #tiles button { min-width: 42px; padding: 6px 10px; }
+  .side { position: sticky; top: 20px; align-self: start; }
+  .stage { background: #000; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin: 10px auto; aspect-ratio: 752 / 333; }
+  .stage.up { aspect-ratio: 332 / 753; width: min(100%, 290px); }
+  iframe { width: 100%; height: 100%; border: 0; display: block; }
+  .steps { list-style: decimal; padding-left: 22px; }
+  #said { min-height: 24px; margin: 8px 0; color: #7fe0a8; }
+  @media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); } .side { position: static; grid-row: 2; } }
+</style>
+<main>
+  <h1>Tickoshi page setup</h1>
+  <div>
+    <section><h2>Currency</h2><div class="row" id="currency"></div><p class="note" id="curNote" hidden>TRY and RUB prices come only from CoinGecko, which phones older than Android 7.1.1 can't reach by themselves.</p></section>
+    <section><h2>Colour</h2><div class="row" id="border"></div></section>
+    <section><h2>Finish</h2><div class="row" id="finish"></div></section>
+    <section><h2>Tiles</h2><ol id="tiles"></ol></section>
+    <section><h2>Add a tile</h2><div class="row" id="more"></div></section>
+    <section><h2>Update the price every</h2><div class="row" id="priceMinutes"></div></section>
+    <section><h2>Flashes</h2><div class="row" id="flashes"></div></section>
+    <button id="reset">Back to the original settings</button>
+  </div>
+  <div class="side">
+    <div class="row"><button id="land" aria-pressed="true">Sideways</button><button id="up" aria-pressed="false">Upright</button></div>
+    <div class="stage" id="stage"></div>
+    <p class="note">Preview with sample numbers.</p>
+    <div class="row"><button class="main" id="copy">Copy for PhoneBox</button><button id="save">Download as a new page</button></div>
+    <p id="said" role="status"></p>
+    <h2>Then, in PhoneBox's settings</h2>
+    <ol class="steps">
+      <li>Select the widget on your Tickoshi page.</li>
+      <li>Click in its <b>HTML</b> box, select everything (Ctrl+A, or ⌘A on a Mac) and paste.</li>
+      <li>Click <b>Save</b>.</li>
+    </ol>
+  </div>
+</main>
+<script type="application/json" id="page">/*PAGE*/</script>
+<script>
+'use strict';
+const PAGE = JSON.parse(document.getElementById('page').textContent);
+const SOURCE = PAGE.pages[0].widgets[0].options.html;
+const TILES = {
+  fees: ['Fees', 'Low, medium and high'], news: ['News', 'Needs tickoshi_feed.py running on the computer'],
+  chart: ['Chart', 'Price over the last 24 hours'], fng: ['Fear & Greed', 'On Android older than 7.1.1, needs tickoshi_feed.py'],
+  ath: ['All-time high', 'How far the price is below it'], height: ['Block height', ''], blockage: ['Last block', 'How long ago it was mined'],
+  hash: ['Hashrate', ''], sats: ['Sats', 'How many one unit of your currency buys'], change: ['24h change', ''],
+  halving: ['Halving', 'Days until the next one'], diff: ['Difficulty', 'Expected change at the next adjustment'], mempool: ['Mempool', 'Size of the waiting transactions'] };
+const FIRST = { currency: 'USD', border: 'Gold', finish: 'Gloss', tiles: ['fees', 'news', 'chart', 'fng', 'ath', 'height', 'blockage', 'hash'], priceMinutes: 5, priceFlash: true, blockFlash: true };
+const CHOICES = { currency: ['USD', 'EUR', 'GBP', 'JPY', 'TRY', 'RUB'], border: ['Gold', 'Orange', 'White'], finish: ['Gloss', 'Matte'], priceMinutes: [1, 5, 15, 30, 60] };
+const $ = (id) => document.getElementById(id);
+const clone = (o) => JSON.parse(JSON.stringify(o));
+let s = clone(FIRST), upright = false;
+try { // the last choices made in this browser
+  const old = JSON.parse(localStorage.getItem('tickoshi-setup')) || {};
+  for (const k in CHOICES) if (CHOICES[k].includes(old[k])) s[k] = old[k];
+  for (const k of ['priceFlash', 'blockFlash']) if (typeof old[k] === 'boolean') s[k] = old[k];
+  if (Array.isArray(old.tiles)) s.tiles = [...new Set(old.tiles)].filter((k) => Object.prototype.hasOwnProperty.call(TILES, k));
+} catch (e) { /* no storage: start from the original */ }
+
+/** The widget's HTML with the chosen settings written into its SETTINGS block. */
+function output() {
+  const end = SOURCE.indexOf('// ── End of the settings');
+  let head = SOURCE.slice(0, end);
+  for (const k in FIRST) {
+    const v = Array.isArray(s[k]) ? '[' + s[k].map((x) => `'${x}'`).join(', ') + ']' : typeof s[k] === 'string' ? `'${s[k]}'` : String(s[k]);
+    head = head.replace(new RegExp(`^(  ${k}: )(\\[.*?\\]|[^,]*),`, 'm'), (_, name) => name + v + ',');
+  }
+  return head + SOURCE.slice(end);
+}
+
+function button(text, pressed, onclick, label) {
+  const b = document.createElement('button');
+  b.textContent = text;
+  if (pressed !== null) b.setAttribute('aria-pressed', pressed);
+  if (label) b.setAttribute('aria-label', label);
+  b.onclick = onclick;
+  return b;
+}
+function draw(focus) {
+  for (const k in CHOICES) $(k).replaceChildren(...CHOICES[k].map((v) =>
+    button(k === 'priceMinutes' ? v + ' min' : v, s[k] === v, () => { s[k] = v; changed(k + ':' + v); })));
+  $('curNote').hidden = !['TRY', 'RUB'].includes(s.currency);
+  $('flashes').replaceChildren(...[['priceFlash', 'When the price moves'], ['blockFlash', 'When a block is mined']].map(([k, name]) =>
+    button(name, s[k], () => { s[k] = !s[k]; changed('flashes:' + name); })));
+  $('tiles').replaceChildren(...s.tiles.map((k, i) => {
+    const li = document.createElement('li'), text = document.createElement('span'), note = document.createElement('small');
+    text.textContent = TILES[k][0]; note.textContent = TILES[k][1]; text.append(note);
+    const move = (by, way) => {
+      const b = button(by < 0 ? '↑' : '↓', null, () => { s.tiles.splice(i, 1); s.tiles.splice(i + by, 0, k); changed(`tiles:Move ${TILES[k][0]} ${way}`); }, `Move ${TILES[k][0]} ${way}`);
+      b.disabled = i + by < 0 || i + by >= s.tiles.length;
+      return b;
+    };
+    li.append(text, move(-1, 'up'), move(1, 'down'), button('Remove', null, () => { s.tiles.splice(i, 1); changed('more:' + TILES[k][0]); }, 'Remove ' + TILES[k][0]));
+    return li;
+  }));
+  const left = Object.keys(TILES).filter((k) => !s.tiles.includes(k));
+  $('more').replaceChildren(...left.map((k) => button('+ ' + TILES[k][0], null, () => { s.tiles.push(k); changed('tiles:Remove ' + TILES[k][0]); }, TILES[k][0])));
+  if (!left.length) $('more').textContent = 'All tiles are on the page.';
+  if (focus) { // the buttons were made again: keep the keyboard where it was
+    const [box, name] = [focus.slice(0, focus.indexOf(':')), focus.slice(focus.indexOf(':') + 1)];
+    const b = [...$(box).querySelectorAll('button')].find((x) => (x.getAttribute('aria-label') || x.textContent.replace(' min', '')) === name);
+    if (b) (b.disabled ? b.parentElement.querySelector('button:not(:disabled)') : b).focus();
+  }
+}
+
+// The real page in a sandbox like PhoneBox's, with sample answers in place of the network.
+function sample() {
+  const now = Math.floor(Date.now() / 1000), spark = [448, 450, 454, 452, 455, 453, 452, 456, 455, 453, 450, 453, 454, 470, 480, 487, 480, 475, 472, 474, 470, 472, 471, 472].map((v) => v * 100);
+  const rate = { USD: 1, EUR: 0.94, GBP: 0.78, JPY: 161.8, TRY: 48, RUB: 95 };
+  const answers = [
+    ['coingecko', [{ current_price: 47210, price_change_percentage_24h: 5.1, ath_change_percentage: -62.6, sparkline_in_7d: { price: spark } }]],
+    ['fees/recommended', { hourFee: 4, halfHourFee: 6, fastestFee: 9 }], ['difficulty-adjustment', { difficultyChange: -4.7, nextRetargetHeight: 982000, remainingBlocks: 720 }],
+    ['v1/blocks', [{ height: 981280, timestamp: now - 190 }]], ['hashrate', { currentHashrate: 869e18 }], ['api/mempool', { vsize: 40.9e6 }],
+    ['fng', { data: [{ value: '61', value_classification: 'Greed' }] }]];
+  window.fetch = (url) => {
+    const hit = answers.find(([part]) => url.includes(part));
+    if (hit && hit[0] === 'coingecko') hit[1][0].current_price = 47210 * (rate[(/vs_currency=(\w+)/.exec(url) || [])[1].toUpperCase()] || 1);
+    return hit ? Promise.resolve({ ok: true, json: () => Promise.resolve(hit[1]) }) : Promise.reject(new Error('no sample'));
+  };
+  window.phonebox = { on: (kind, fn) => { if (kind === 'push') setTimeout(() => fn({ 'tickoshi-news': { data: { items: ['Sample headline: your news scrolls here', 'Another sample headline'] } } }), 0); } };
+}
+let timer = 0;
+function preview() {
+  const f = document.createElement('iframe');
+  f.setAttribute('sandbox', 'allow-scripts'); f.title = 'Preview of the page'; f.tabIndex = -1;
+  f.srcdoc = '<!doctype html><meta charset="utf-8"><style>:root{color-scheme:dark}html,body{margin:0;height:100%;overflow:hidden}</style><script>(' + sample + ')()<\/script>' + output();
+  $('stage').className = upright ? 'stage up' : 'stage';
+  $('stage').replaceChildren(f);
+}
+function changed(focus) {
+  try { localStorage.setItem('tickoshi-setup', JSON.stringify(s)); } catch (e) { /* kept for this visit only */ }
+  $('said').textContent = '';
+  draw(focus);
+  clearTimeout(timer); timer = setTimeout(preview, 200);
+}
+function turn(up) {
+  upright = up; $('land').setAttribute('aria-pressed', !up); $('up').setAttribute('aria-pressed', up); preview();
+}
+$('land').onclick = () => turn(false);
+$('up').onclick = () => turn(true);
+$('reset').onclick = () => { s = clone(FIRST); changed(); };
+$('copy').onclick = async () => {
+  const text = output();
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
+    const box = document.createElement('textarea');
+    box.value = text; document.body.append(box); box.select();
+    try { ok = document.execCommand('copy'); } catch (_) { /* reported below */ }
+    box.remove(); $('copy').focus();
+  }
+  $('said').textContent = ok ? 'Copied. Now paste it into the widget’s HTML box.' : 'This browser didn’t allow copying. Use the download and import it instead.';
+};
+$('save').onclick = () => {
+  const page = clone(PAGE);
+  page.pages[0].widgets[0].options.html = output();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(page, null, 1)], { type: 'application/json' }));
+  a.download = 'tickoshi-page.json'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  $('said').textContent = 'Downloaded. Import it under Pages. Cancel keeps your other pages; OK replaces them all.';
+};
+draw(); preview();
+</script>
+</html>

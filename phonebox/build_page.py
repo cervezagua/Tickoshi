@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Builds tickoshi-page.json, the file PhoneBox imports, from tickoshi.html.
+"""Builds tickoshi-page.json, the file PhoneBox imports, from tickoshi.html, and
+tickoshi-setup.html, the page of buttons that changes its settings, from setup.html.
 
     python3 phonebox/build_page.py
 
@@ -22,7 +23,13 @@ page = {
     "widgets": [{"id": "tickoshi", "type": "html", "x": 0, "y": 0, "w": 12, "h": 6,
                  "upright": {"x": 0, "y": 0, "w": 6, "h": 12}, "options": options}],
 }
-out = HERE / "tickoshi-page.json"
-out.write_text(json.dumps({"phonebox": "pages", "version": 1, "pages": [page]}, ensure_ascii=False, indent=1) + "\n",
-               encoding="utf-8")
-print(f"{out.name}: {out.stat().st_size / 1024:.0f} KB")
+export = {"phonebox": "pages", "version": 1, "pages": [page]}
+setup = (HERE / "setup.html").read_text(encoding="utf-8")
+assert setup.count("/*PAGE*/") == 1
+# inside a <script> tag: no "<" may appear, or the page's own </script> would end it
+carried = json.dumps(export, ensure_ascii=False).replace("<", "\\u003c")
+
+for name, text in (("tickoshi-page.json", json.dumps(export, ensure_ascii=False, indent=1) + "\n"),
+                   ("tickoshi-setup.html", setup.replace("/*PAGE*/", carried))):
+    (HERE / name).write_text(text, encoding="utf-8")
+    print(f"{name}: {(HERE / name).stat().st_size / 1024:.0f} KB")
