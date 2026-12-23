@@ -13,7 +13,7 @@ Run it on the computer when
 Needs Python 3.10+ and no packages. It reads the public services below and
 talks to PhoneBox on this computer (127.0.0.1) only.
 """
-import argparse, datetime, html, json, re, sys, time, urllib.request
+import argparse, datetime, html, json, os, re, ssl, sys, time, urllib.request
 import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
 
@@ -57,8 +57,24 @@ def sources(currency):
     ]
 
 
+def tls_context():
+    """Python on a Mac can start with no root certificates, and every read would then fail (see Tickoshi.py)."""
+    ctx = ssl.create_default_context()
+    if sys.platform == "darwin" and not ctx.cert_store_stats()["x509_ca"]:
+        try:
+            import certifi
+            ctx.load_verify_locations(certifi.where())
+        except ImportError:
+            if os.path.exists("/etc/ssl/cert.pem"):   # comes with macOS
+                ctx.load_verify_locations("/etc/ssl/cert.pem")
+    return ctx
+
+
+TLS = tls_context()
+
+
 def read(url):
-    with urllib.request.urlopen(urllib.request.Request(url, headers=AGENT), timeout=10) as r:
+    with urllib.request.urlopen(urllib.request.Request(url, headers=AGENT), timeout=10, context=TLS) as r:
         return r.read(2_000_000)
 
 

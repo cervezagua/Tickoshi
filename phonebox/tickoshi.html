@@ -256,11 +256,16 @@ const D = { price: null, change: null, ath: null, spark: null, fees: {}, height:
   diff: null, hash: null, mempool: null, fng: null, news: [] };
 
 // Answers the computer fetched for a phone that has no internet, by address. PhoneBox passes them on over USB or Wi-Fi.
-let relay = {}, relayed = false, offline = false;
+const viaRelay = new Set(); // addresses whose last answer came from the computer
+let relay = {}, offline = false;
 async function getJson(url) {
-  try { return await fetchJson(url); } catch (e) {
+  try {
+    const answer = await fetchJson(url);
+    viaRelay.delete(url);
+    return answer;
+  } catch (e) {
     if (!Object.prototype.hasOwnProperty.call(relay, url)) throw e;
-    relayed = true;
+    viaRelay.add(url);
     return relay[url];
   }
 }
@@ -275,9 +280,12 @@ async function fetchJson(url) {
 const MEMPOOL = 'https://mempool.space/api/';
 const uses = (...keys) => keys.some((k) => SETTINGS.tiles.includes(k));
 
+/** Stores a reading and when it came, so that it can be let go once it is too old (see runJobs). */
+const cameAt = {};
+function got(key, value) { D[key] = value; cameAt[key] = Date.now(); }
 function setPrice(p) {
   const was = D.price;
-  D.price = p;
+  got('price', p);
   if (SETTINGS.priceFlash && was !== null && Math.round(p) !== Math.round(was)) flash(p > was ? UP : DOWN);
 }
 async function loadMarket() {
@@ -285,27 +293,28 @@ async function loadMarket() {
     const row = (await getJson('https://api.coingecko.com/api/v3/coins/markets?ids=bitcoin&sparkline=true&vs_currency=' + CUR.toLowerCase()))[0];
     // CoinGecko can answer 200 without a quote when it is throttling
     if (!(row.current_price > 0)) throw new Error('no quote');
-    if (isNum(row.price_change_percentage_24h)) D.change = row.price_change_percentage_24h;
-    if (isNum(row.ath_change_percentage)) D.ath = row.ath_change_percentage;
+    if (isNum(row.price_change_percentage_24h)) got('change', row.price_change_percentage_24h);
+    if (isNum(row.ath_change_percentage)) got('ath', row.ath_change_percentage);
     const pts = ((row.sparkline_in_7d || {}).price || []).filter(isNum).slice(-24);
-    if (pts.length > 1) D.spark = pts;
+    if (pts.length > 1) got('spark', pts);
     setPrice(row.current_price);
     return true;
   } catch (e) {
     // CoinGecko and alternative.me have certificates that Android before 7.1.1 does not trust; mempool.space works there.
-    // It quotes USD, EUR, GBP and JPY. The CoinGecko retry stays due either way.
+    // It quotes USD, EUR, GBP and JPY.
     const p = (await getJson(MEMPOOL + 'v1/prices'))[CUR];
-    if (p > 0) {
-      setPrice(p);
-      if (uses('chart', 'ath', 'change')) await loadHistory().catch(() => {});
-      if (past.high) D.ath = Math.min(0, (p / past.high - 1) * 100);
-      if (past.dayAgo) D.change = (p / past.dayAgo - 1) * 100;
-    }
-    return false;
+    if (!(p > 0)) return false;
+    setPrice(p);
+    const history = uses('chart', 'ath', 'change');
+    if (history) await loadHistory().catch(() => {});
+    if (past.high) got('ath', Math.min(0, (p / past.high - 1) * 100));
+    const current = Date.now() - past.at < 7200e3;
+    if (current && past.dayAgo) got('change', (p / past.dayAgo - 1) * 100);
+    return !history || current || 600; // the price is in; a missing history is asked for again after 10 minutes
   }
 }
 /** Chart, all-time high and the price a day ago from mempool.space's hourly history: about 210 KB, so once an hour. */
-const past = { due: 0, high: null, dayAgo: null };
+const past = { due: 0, at: 0, high: null, dayAgo: null };
 async function loadHistory() {
   if (Date.now() < past.due) return;
   past.due = Date.now() + 600e3; // when it fails
@@ -314,24 +323,25 @@ async function loadHistory() {
   const day = Date.now() / 1000 - 86400, recent = rows.filter((x) => x.time >= day);
   past.high = rows.reduce((m, x) => Math.max(m, x[CUR]), 0) || null;
   past.dayAgo = recent.length > 20 ? recent[0][CUR] : null; // not from a history with hours missing
-  if (recent.length > 1) D.spark = recent.map((x) => x[CUR]);
-  past.due = Date.now() + 3600e3;
+  if (recent.length > 1) got('spark', recent.map((x) => x[CUR]));
+  past.at = Date.now(); past.due = past.at + 3600e3;
 }
 async function loadNetwork() {
   const jobs = [];
   if (uses('fees')) jobs.push(getJson(MEMPOOL + 'v1/fees/precise').then((f) => {
-    D.fees = { low: f.hourFee, med: f.halfHourFee, high: f.fastestFee };
+    got('fees', { low: f.hourFee, med: f.halfHourFee, high: f.fastestFee });
   }));
-  if (uses('mempool')) jobs.push(getJson(MEMPOOL + 'mempool').then((m) => { if (isNum(m.vsize)) D.mempool = m.vsize / 1e6; }));
+  if (uses('mempool')) jobs.push(getJson(MEMPOOL + 'mempool').then((m) => { if (isNum(m.vsize)) got('mempool', m.vsize / 1e6); }));
   if (SETTINGS.blockFlash || uses('height', 'blockage', 'halving', 'diff')) jobs.push((async () => {
     const d = await getJson(MEMPOOL + 'v1/difficulty-adjustment');
-    if (isNum(d.difficultyChange)) D.diff = d.difficultyChange;
+    if (isNum(d.difficultyChange)) got('diff', d.difficultyChange);
     const tip = d.nextRetargetHeight - d.remainingBlocks; // the tip, without asking for the 30 KB block list
     if (!isNum(tip)) return;
     if (tip > (D.height || 0)) {
       if (D.height && SETTINGS.blockFlash && !pulse) flash(mix(HI, WHITE, 0.6));
       D.height = tip;
     }
+    cameAt.height = Date.now();
     if (uses('blockage') && D.blockFor !== D.height) {
       const b = (await getJson(MEMPOOL + 'v1/blocks'))[0];
       if (b && isNum(b.timestamp)) { D.blockTs = b.timestamp; D.blockFor = b.height; }
@@ -344,34 +354,53 @@ async function loadNetwork() {
 async function loadHash() {
   const h = (await getJson(MEMPOOL + 'v1/mining/hashrate/3d')).currentHashrate;
   if (!(h > 0)) return false;
-  D.hash = h / 1e18;
+  got('hash', h / 1e18);
   return true;
 }
 async function loadFng() {
   const row = (await getJson(FNG_URL)).data[0], v = parseInt(row.value, 10);
   if (!(v >= 0 && v <= 100)) return false;
-  D.fng = { value: v, label: String(row.value_classification || '').slice(0, 14) };
+  got('fng', { value: v, label: String(row.value_classification || '').slice(0, 14) });
   return true;
 }
+const PRICE_S = Math.max(1, SETTINGS.priceMinutes || 5) * 60;
+// `keep`: how many seconds a reading may be shown when it can't be renewed; `asks`: the addresses a job reads from
 const JOBS = [
-  { run: loadMarket, every: Math.max(1, SETTINGS.priceMinutes || 5) * 60 },
-  { run: loadNetwork, every: 60, on: SETTINGS.blockFlash || uses('fees', 'mempool', 'height', 'blockage', 'halving', 'diff') },
-  { run: loadHash, every: 600, on: uses('hash') },
-  { run: loadFng, every: 3600, on: uses('fng') },
+  { run: loadMarket, every: PRICE_S, keep: { price: PRICE_S + 900, change: PRICE_S + 900, ath: PRICE_S + 900, spark: PRICE_S + 7200 },
+    asks: ['https://api.coingecko.com/', MEMPOOL + 'v1/prices', MEMPOOL + 'v1/historical-price'] },
+  { run: loadNetwork, every: 60, on: SETTINGS.blockFlash || uses('fees', 'mempool', 'height', 'blockage', 'halving', 'diff'),
+    keep: { fees: 900, mempool: 900, height: 900, diff: 900 },
+    asks: [MEMPOOL + 'v1/fees/', MEMPOOL + 'mempool', MEMPOOL + 'v1/difficulty-adjustment', MEMPOOL + 'v1/blocks'] },
+  { run: loadHash, every: 600, on: uses('hash'), keep: { hash: 7200 }, asks: [MEMPOOL + 'v1/mining/'] },
+  { run: loadFng, every: 3600, on: uses('fng'), keep: { fng: 86400 }, asks: [FNG_URL] },
 ];
+/** After a round: lets go of the readings it didn't renew and that are too old to pass for current. */
+function expire(j) {
+  for (const key in j.keep) {
+    if (!cameAt[key] || Date.now() - cameAt[key] <= j.keep[key] * 1000) continue;
+    delete cameAt[key];
+    D[key] = key === 'fees' ? {} : null;
+    if (key === 'height') D.blockTs = D.blockFor = null;
+  }
+}
 function runJobs() {
   const now = Date.now();
   for (const j of JOBS) {
     if (j.on === false || j.busy || now < (j.due || 0)) continue;
     j.busy = true;
     // whatever happens, the next round is armed here; a failed one comes back within a minute
-    Promise.resolve().then(j.run).catch(() => false).then((ok) => {
-      j.busy = false; j.failed = !ok;
-      j.due = Date.now() + (ok ? j.every : Math.min(60, j.every)) * 1000;
+    Promise.resolve().then(j.run).catch(() => false).then((ok) => { // true, false, or seconds until the next round
+      j.busy = false; j.failed = !ok; j.ranAt = Date.now();
+      j.due = j.ranAt + Math.min(ok === true ? j.every : ok || 60, j.every) * 1000;
       if (j.stale) { j.stale = false; j.due = 0; }
-      // say why there is nothing to show, once every source has been tried and nothing came of any
+      expire(j);
+      // without a price, don't wait for the slow jobs' own time to learn that the connection is gone
+      if (D.price === null && JOBS[0].failed) for (const x of JOBS) if (!x.failed && x.ranAt < Date.now() - 300e3) x.due = 0;
+      // Say why there is nothing to show, once every source has been tried and nothing came of any. Fear & Greed handed
+      // over by the computer doesn't count: the phone itself can still be without internet.
       const was = offline;
-      offline = D.price === null && JOBS.every((x) => x.on === false || x.failed) && D.height === null;
+      offline = D.price === null && D.height === null
+        && JOBS.every((x) => x.on === false || x.failed || (x.run === loadFng && viaRelay.has(FNG_URL)));
       if (offline !== was) build(); else refresh();
     });
   }
@@ -465,7 +494,10 @@ function build() {
   }
   const { rows, kt } = best, kb = Math.min(kp, kt), fp = 6 * kb, gap = 8 * kb, inner = W - 2 * fp;
   const th = 58 * kt, total = 2 * fp + 118 * kp + rows.length * (th + 8 * kt), y0 = Math.round(Math.max(0, (H - total) / 2));
-  document.body.style.background = 'transparent';
+  // The Command widget behind this one takes the third of 6 rows sideways and the sixth of 12 upright. A page too short to
+  // cover it keeps its dark background.
+  const top = (inset + y0) / fullH, covered = top <= (fullH > fullW ? 5 / 12 : 1 / 3) && top + total / fullH >= 0.5;
+  document.body.style.background = covered ? 'transparent' : '';
   scene = { W, H: total, inset, y0, kb, rest: chassis(W, total, kb), digits: [], fixed: [], tiles: [], news: null, dirty: true };
   // price row: the desktop widget's widths, stretched evenly when the page is wider
   const stretch = (inner - (digits + 1) * gap) / (natural - (digits + 1) * 8), y = y0 + fp;
@@ -637,12 +669,18 @@ function titles(text) {
 }
 if (window.phonebox) window.phonebox.on('push', (items) => {
   const sent = items && items[DATA_KEY], fresh = { ...((sent && sent.data && sent.data.responses) || {}) };
-  if (items && items[FNG_KEY]) fresh[FNG_URL] = items[FNG_KEY].data;
-  if (JSON.stringify(fresh) !== JSON.stringify(relay)) {
-    relay = fresh;
-    // a phone with internet of its own keeps to its own timetable
-    if (relayed || JOBS.some((j) => j.failed || j.busy)) { for (const j of JOBS) { j.due = 0; j.stale = !!j.busy; } tick(); }
+  const mood = items && items[FNG_KEY] && items[FNG_KEY].data, row = mood && Array.isArray(mood.data) && mood.data[0];
+  // only what is shown: the full answer also counts down to the next one, so it differs every time
+  if (row) fresh[FNG_URL] = { data: [{ value: row.value, value_classification: row.value_classification }] };
+  const changed = Object.keys(fresh).filter((url) => JSON.stringify(fresh[url]) !== JSON.stringify(relay[url]));
+  relay = fresh;
+  // only a job that got nothing by itself, or is still trying, has use for it now; the others keep to their timetable
+  let wanted = false;
+  for (const j of JOBS) {
+    if (!(j.failed || j.busy) || !changed.some((url) => j.asks.some((a) => url.startsWith(a)))) continue;
+    j.due = 0; j.stale = !!j.busy; wanted = true;
   }
+  if (wanted) tick();
   const item = items && items[NEWS_KEY], data = item && item.data;
   const news = (typeof data === 'string' ? titles(data) : data && Array.isArray(data.items) ? data.items : []).filter((s) => typeof s === 'string' && s.trim()).slice(0, 15).map((s) => (s.trim().length > 110 ? s.trim().slice(0, 109).trim() + '…' : s.trim()));
   if (news.join('\n') === D.news.join('\n')) return;
