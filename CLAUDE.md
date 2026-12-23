@@ -15,7 +15,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `Tickoshi.py` — the whole application.
 - `BUILD.bat` / `BUILD.sh` / `BUILD.command` — stay in the top folder so they can be double-clicked; each runs from its own directory and refers to `assets/` by relative path.
 - `assets/` — app icons (`Tickoshi.ico` for the Windows EXE, `Tickoshi.icns` for the macOS app, `Tickoshi.png` for the Linux launcher and the README) and the README screenshots. Nothing in here is loaded by the app at runtime.
-- `docs/` — the support page served by GitHub Pages. It must stay named `docs` at the top level (Pages only offers `/` or `/docs`) and cannot reach files outside itself, which is why it carries its own copy of the icon.
+- `phonebox/` — Tickoshi as a page for the PhoneBox Android app, separate from the desktop app. `tickoshi.html` is a JavaScript port of the render engine in `Tickoshi.py`. Edit `tickoshi.html`, `setup.html` or `fetch.*`, then run `python3 phonebox/build_page.py`; `tickoshi-page.json` and `tickoshi-setup.html` are its output, never edit them by hand. The headlines scroll as finished canvases moved by one transform animation (`startTicker`): don't paint them into the full-screen canvas per frame, on a Galaxy Note 4 (Android 6) that took about 7.5 MB more graphics memory every second until Android killed PhoneBox.
+- `docs/` — the project website and support page (`#support`), served by GitHub Pages. It must stay named `docs` at the top level (Pages only offers `/` or `/docs`) and cannot reach files outside itself, which is why it carries its own copies of the icon and the screenshot.
 - `.github/FUNDING.yml` — the Sponsor button.
 
 ## Architecture

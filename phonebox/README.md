@@ -1,9 +1,9 @@
-# Tickoshi for PhoneBox
+# Tickoshi for PhoneBox: a Bitcoin clock on an old Android phone
 
-Tickoshi as a full page on a phone running [PhoneBox](https://github.com/ersinkoc/phonebox): the same cards, colours,
+[Tickoshi](../README.md), the Bitcoin price ticker, as a full page on a phone running [PhoneBox](https://github.com/ersinkoc/phonebox): the same cards, colours,
 split-flap digits and flashes as the desktop widget, sideways or upright.
 
-![Tickoshi as a PhoneBox page](screenshot.png)
+![Tickoshi as a PhoneBox page: Bitcoin price, mempool fees, news, chart and block height](screenshot.png)
 
 ## Install
 
@@ -12,14 +12,16 @@ split-flap digits and flashes as the desktop widget, sideways or upright.
 3. When it asks about replacing your pages, click **Cancel** to add Tickoshi after them. **OK replaces all your pages.**
 4. Click **Save**.
 
-If you already have a Tickoshi page from before the headlines came by themselves, import the new file and delete the old
-page: pasting new HTML into the old one doesn't add the command.
-
 The page reads its data over the phone's own internet connection. A phone that is only on USB has none: turn on its
 Wi-Fi.
 
 On Android older than 7.1.1 the phone doesn't trust the certificates of CoinGecko and alternative.me. The price, chart,
 24h change and all-time high then come from mempool.space (USD, EUR, GBP and JPY), and F&G comes through the computer.
+
+## Updating
+
+Import the new `tickoshi-page.json` as above, then delete the old Tickoshi page. Choices made with `tickoshi-setup.html`
+have to be made again.
 
 ## Headlines and Fear & Greed
 

@@ -2,10 +2,11 @@
   <img src="assets/Tickoshi.png" width="100" alt="Tickoshi icon" />
 </p>
 
-<h1 align="center">Tickoshi</h1>
+<h1 align="center">Tickoshi: Bitcoin price ticker widget for your desktop</h1>
 
 <p align="center">
-  A live Bitcoin price ticker for your desktop — inspired by the Coinkite BlockClock Mini.
+  A free, open-source Bitcoin (BTC) price widget for Windows, macOS and Linux, and for an old Android phone.<br>
+  Live price, mempool fees, block height, halving countdown and news, on split-flap cards inspired by the Coinkite BlockClock Mini.
 </p>
 
 <p align="center">
@@ -17,10 +18,10 @@
   <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey?style=flat-square" />
 </p>
 <p align="center">
-<img width="400" alt="Tickoshi in Gold with the Gloss finish" src="assets/Screenshot.png" />
+<img width="400" alt="Tickoshi Bitcoin price widget showing the BTC/USD price, mempool fees, news, price chart, Fear and Greed, block height and hashrate, in Gold with the Gloss finish" src="assets/Screenshot.png" />
 </p>
 <p align="center">
-<img width="400" alt="Tickoshi in Bitcoin orange with the Matte finish" src="assets/Screenshot-orange-matte.png" />
+<img width="400" alt="Tickoshi desktop Bitcoin ticker in Bitcoin orange with the Matte finish" src="assets/Screenshot-orange-matte.png" />
 </p>
 
 ## Features
@@ -51,6 +52,8 @@
 - **Lock** — freeze position so you don't drag it by accident
 - **Double-click to copy** — copies current value to clipboard
 - **Persistent config** — all settings are remembered between sessions
+- **On a phone too** — the same clock as a full page on an old Android phone ([below](#bitcoin-clock-on-an-old-android-phone))
+- **No account, no API key** — it reads public data only
 
 ---
 
@@ -69,6 +72,18 @@ Ready-made builds are on the [latest release](https://github.com/cervezagua/Tick
 > xattr -d com.apple.quarantine Tickoshi.app
 > ```
 > The app is built for the type of chip in the Mac that built it (Apple Silicon or Intel). If it won't start on yours, build it yourself with `BUILD.command` (below); that takes a few minutes and needs no Apple account.
+
+---
+
+## Bitcoin clock on an old Android phone
+
+Tickoshi also runs as a full-screen page in [PhoneBox](https://github.com/ersinkoc/phonebox), an app that turns an old Android phone into a desk panel for your computer. It has the same cards, split-flap digits and tiles as the desktop widget, sideways or upright.
+
+<p align="center">
+<img width="600" alt="Tickoshi as a Bitcoin clock on an Android phone running PhoneBox" src="phonebox/screenshot.png" />
+</p>
+
+Import [`phonebox/tickoshi-page.json`](phonebox/tickoshi-page.json) in PhoneBox's settings. The steps and the options are in the [PhoneBox guide](phonebox/README.md).
 
 ---
 
@@ -243,7 +258,7 @@ A rolling `tickoshi_debug.log` (last 200 lines) sits alongside the config for tr
 
 ## Support
 
-Tickoshi is free and open source. If it earns a spot on your desktop and you'd like to buy me a coffee, these go straight to me, with no platform in between. There is also a [support page](https://cervezagua.github.io/Tickoshi/) with QR codes and copy buttons.
+Tickoshi is free and open source. If it earns a spot on your desktop and you'd like to buy me a coffee, these go straight to me, with no platform in between. There is also a [support page](https://cervezagua.github.io/Tickoshi/#support) with QR codes and copy buttons.
 
 | | |
 |---|---|
