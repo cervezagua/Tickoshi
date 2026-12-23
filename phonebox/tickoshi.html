@@ -34,7 +34,8 @@ const [HI, LO] = (BORDERS[SETTINGS.border] || BORDERS.Gold).map(rgb);
 const MATTE = SETTINGS.finish === 'Matte';
 const WHITE = [255, 255, 255], SILVER = [196, 200, 210], BLACK = [0, 0, 0], FACE = [8, 8, 10];
 const UP = [24, 197, 88], DOWN = [230, 59, 59];
-const NEWS_KEY = 'tickoshi-news';
+const NEWS_KEY = 'tickoshi-news', DATA_KEY = 'tickoshi-data'; // both sent by tickoshi_feed.py
+const OFFLINE = ["No data: this phone can't reach the internet", 'Turn on its Wi-Fi, or run tickoshi_feed.py on the computer'];
 const FONT = 'TickoshiFace, "Segoe UI", Roboto, sans-serif';
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -249,7 +250,16 @@ function chassis(w, h, k, pulse) {
 const D = { price: null, change: null, ath: null, spark: null, fees: {}, height: null, blockTs: null, blockFor: null,
   diff: null, hash: null, mempool: null, fng: null, news: [] };
 
+// Answers the computer fetched for a phone that has no internet, by address. PhoneBox passes them on over USB or Wi-Fi.
+let relay = {}, relayed = false, offline = false;
 async function getJson(url) {
+  try { return await fetchJson(url); } catch (e) {
+    if (!Object.prototype.hasOwnProperty.call(relay, url)) throw e;
+    relayed = true;
+    return relay[url];
+  }
+}
+async function fetchJson(url) {
   const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 10000);
   try {
     const r = await fetch(url, { signal: stop.signal });
@@ -332,12 +342,17 @@ function runJobs() {
     j.busy = true;
     // whatever happens, the next round is armed here; a failed one comes back within a minute
     Promise.resolve().then(j.run).catch(() => false).then((ok) => {
-      j.busy = false;
+      j.busy = false; j.failed = !ok;
       j.due = Date.now() + (ok ? j.every : Math.min(60, j.every)) * 1000;
-      refresh();
+      if (j.stale) { j.stale = false; j.due = 0; }
+      // say why there is nothing to show, once every source has been tried and nothing came of any
+      const was = offline;
+      offline = D.price === null && JOBS.every((x) => x.on === false || x.failed) && D.height === null;
+      if (offline !== was) build(); else refresh();
     });
   }
 }
+const headlines = () => (offline ? OFFLINE : D.news);
 
 const group = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
 function signed(v) {
@@ -380,7 +395,7 @@ function layoutRows(cols) {
   const rows = []; let pending = [], at = 0;
   for (const key of new Set(SETTINGS.tiles)) {
     if (key === 'fees') { if (cols === 1) rows.push(['low'], ['med'], ['high']); else rows.push(['low', 'med', 'high']); }
-    else if (key === 'news') { if (D.news.length) rows.push(['news']); }
+    else if (key === 'news') { if (headlines().length) rows.push(['news']); }
     else if (LABELS[key]) {
       if (!pending.length) at = rows.length;
       pending.push(key);
@@ -388,6 +403,7 @@ function layoutRows(cols) {
     }
   }
   if (pending.length) rows.splice(at, 0, pending);
+  if (offline && !uses('news')) rows.push(['news']);
   return rows;
 }
 const face = document.getElementById('face'), screen = face.getContext('2d');
@@ -447,9 +463,9 @@ function build() {
 
 function buildNews(t) {
   const { w, h, k } = t, pad = 4 * k, px = 16 * 4 / 3 * k, gap = 30 * k, cy = pad + h / 2;
-  t.img = statFace('NEWS', { value: '' }, w, h, k, t.div);
+  t.img = statFace(offline ? 'OFFLINE' : 'NEWS', { value: '' }, w, h, k, t.div);
   t.x0 = pad + t.div + 2 * k; t.x1 = pad + w - 3 * k;
-  t.parts = D.news.map((title) => {
+  t.parts = headlines().map((title) => {
     const [c, g] = layer(widthOf(title, px) + gap, h + 2 * pad); // transparent: the card shows through
     g.fillStyle = css(HI); g.beginPath(); g.arc(gap / 2, cy, 2.6 * k, 0, 7); g.fill();
     drawText(g, gap, cy, title, px, WHITE, SILVER, k, 'left');
@@ -579,6 +595,12 @@ document.addEventListener('visibilitychange', back);
 let resizing = 0;
 addEventListener('resize', () => { clearTimeout(resizing); resizing = setTimeout(build, 80); });
 if (window.phonebox) window.phonebox.on('push', (items) => {
+  const sent = items && items[DATA_KEY], fresh = (sent && sent.data && sent.data.responses) || {};
+  if (JSON.stringify(fresh) !== JSON.stringify(relay)) {
+    relay = fresh;
+    // a phone with internet of its own keeps to its own timetable
+    if (relayed || JOBS.some((j) => j.failed || j.busy)) { for (const j of JOBS) { j.due = 0; j.stale = !!j.busy; } tick(); }
+  }
   const item = items && items[NEWS_KEY], data = item && item.data;
   const news = (data && Array.isArray(data.items) ? data.items : []).filter((s) => typeof s === 'string' && s.trim()).slice(0, 15).map((s) => s.trim().slice(0, 110));
   if (news.join('\n') === D.news.join('\n')) return;

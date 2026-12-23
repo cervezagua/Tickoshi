@@ -12,24 +12,26 @@ split-flap digits and flashes as the desktop widget, sideways or upright.
 3. When it asks about replacing your pages, click **Cancel** to add Tickoshi after them. **OK replaces all your pages.**
 4. Click **Save**.
 
-The phone needs its own internet connection.
+The page reads its data over the phone's own internet connection. A phone that is only on USB has none: turn on its
+Wi-Fi, or run the script below on the computer.
 
 ## Settings
 
 Select the widget on the Tickoshi page. Its HTML has a `SETTINGS` block near the top, after the long font line:
 currency, border colour, finish, which tiles to show and in what order, the price interval and the two flashes.
 
-## News (optional)
+## The computer script
 
-The news sites don't let a web page read their feeds, so a small script on the computer does it. The NEWS row appears
-once the first headlines arrive. It needs Python 3.10+ and no packages:
+`tickoshi_feed.py` sends the page its data through PhoneBox, so the phone needs no internet. It also brings the
+headlines, which a web page isn't allowed to read by itself; the NEWS row appears once the first ones arrive. It needs
+Python 3.10+ and no packages:
 
 ```bash
-python3 tickoshi_news.py
+python3 tickoshi_feed.py
 ```
 
-It sends new headlines every 10 minutes for as long as it runs; `--once` sends one round, for cron or Task Scheduler.
-Use `--port` if PhoneBox isn't on port 8765.
+Leave it running. Add `--currency EUR` if the page shows something other than USD, and `--port` if PhoneBox isn't on
+port 8765.
 
 ## What it contacts
 
@@ -38,7 +40,8 @@ Use `--port` if PhoneBox isn't on port 8765.
 | Phone | `api.coingecko.com` | Price, 24h change, chart, all-time high |
 | Phone | `mempool.space` | Fees, blocks, difficulty, hashrate, mempool, and the price when CoinGecko fails (not TRY or RUB) |
 | Phone | `api.alternative.me` | Fear & Greed |
-| Computer, only with the news script | `bitcoinmagazine.com`, `www.coindesk.com`, `cointelegraph.com` | Headlines |
+| Computer, only with the script | The three hosts above | The same data |
+| Computer, only with the script | `bitcoinmagazine.com`, `www.coindesk.com`, `cointelegraph.com` | Headlines |
 
 Nothing is requested while another page is on screen.
 
