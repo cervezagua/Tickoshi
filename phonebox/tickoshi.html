@@ -16,9 +16,13 @@ const SETTINGS = {
 <style>
   /*FONT*/
   body { background: #08080a; } /* until the first picture: a Command widget sits behind this one */
-  canvas { display: block; width: 100vw; height: 100vh; }
+  #face { display: block; width: 100vw; height: 100vh; }
+  #ticker { position: fixed; overflow: hidden; pointer-events: none; }
+  #ticker div { position: absolute; left: 0; display: flex; will-change: transform; }
+  #ticker canvas { display: block; flex: none; }
 </style>
 <canvas id="face"></canvas>
+<div id="ticker" hidden></div>
 <script>
 // Tickoshi for PhoneBox: the drawing below is a port of the Pillow render engine
 // in Tickoshi.py, so the sizes and colours are the desktop widget's own. Sizes
@@ -466,10 +470,13 @@ function layoutRows(cols) {
   return rows;
 }
 const face = document.getElementById('face'), screen = face.getContext('2d');
-let scene = null, pulse = null;
+const ticker = document.getElementById('ticker');
+let scene = null, pulse = null, roll = null;
 
 function build() {
   const dpr = Math.min(3, window.devicePixelRatio || 1), fullW = Math.floor(innerWidth * dpr), fullH = Math.floor(innerHeight * dpr);
+  if (roll) roll.cancel();
+  roll = null; ticker.hidden = true; ticker.textContent = '';
   if (fullW < 60 || fullH < 60) { scene = null; return; }
   face.width = fullW; face.height = fullH;
   // PhoneBox rounds a widget's corners (22 px at most by default); this much room keeps them off the tighter chassis corners
@@ -521,6 +528,7 @@ function build() {
     });
     ty += th;
   }
+  if (scene.news && !still.matches) startTicker(scene.news, inset, innerWidth / fullW);
   refresh(true);
 }
 
@@ -534,9 +542,32 @@ function buildNews(t) {
     drawText(g, gap, cy, title, px, WHITE, SILVER, k, 'left');
     return c;
   });
-  t.len = t.parts.reduce((n, c) => n + c.width, 0);
-  t.offset = 0; t.last = 0; t.step = 0; t.stepAt = 0;
+  t.step = 0; t.stepAt = 0;
   return t;
+}
+/**
+ * Scrolls the headlines as elements of their own, so the browser moves finished pictures and nothing is painted again.
+ * Painting them into the big canvas 30 times a second made the graphics driver of older phones (Galaxy Note 4, Android 6)
+ * use up more memory with every frame, until Android ended PhoneBox. `unit` is CSS pixels per device pixel.
+ */
+function startTicker(t, inset, unit) {
+  const left = Math.round(t.x + t.x0), top = Math.round(t.y + 4 * t.k), wide = Math.round(t.x + t.x1) - left;
+  const place = (el, box) => { for (const side in box) el.style[side] = box[side] * unit + 'px'; };
+  const track = document.createElement('div');
+  place(ticker, { left: inset + left, top: inset + top, width: wide, height: Math.floor(t.h) });
+  place(track, { top: Math.round(t.y) - top });
+  const add = (c) => { place(c, { width: c.width, height: c.height }); track.appendChild(c); };
+  t.parts.forEach(add);
+  // the first headlines once more behind the last one, to fill the window until the loop starts over
+  for (let i = 0, room = wide; room > 0; i++) {
+    const from = t.parts[i % t.parts.length], [c, g] = layer(from.width, from.height);
+    g.drawImage(from, 0, 0); add(c); room -= c.width;
+  }
+  ticker.appendChild(track); ticker.hidden = false;
+  const len = t.parts.reduce((n, c) => n + c.width, 0);
+  roll = track.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${-len * unit}px)` }],
+    { duration: len / (45 * t.k) * 1000, iterations: Infinity });
+  if (!visible()) roll.pause();
 }
 
 /** Puts the current values on the tiles; only what changed is drawn again. */
@@ -576,29 +607,16 @@ function drawFlip(g, d, t) {
   if (t < 0.5) { const f = 1 - t * 2, fh = (mid - top) * f; flap(a, top, mid - top, d.y + mid - fh, fh, 0.55 * (1 - f)); }
   else { const f = (t - 0.5) * 2; flap(b, mid, H - top - mid, d.y + mid, (H - top - mid) * f, 0.45 * (1 - f)); }
 }
-function drawNews(g, t, now, full) {
-  if (full) g.drawImage(t.img, t.x, t.y);
-  // Between full paints only the text window is painted, on whole pixels: a soft edge painted over itself 30 times a
-  // second would harden.
-  const left = Math.round(t.x + t.x0), top = Math.round(t.y + 4 * t.k);
-  g.save(); g.beginPath(); g.rect(left, top, Math.round(t.x + t.x1) - left, Math.floor(t.h)); g.clip();
+/** The NEWS tile. Its headlines scroll on top of it (startTicker), or with reduced motion are shown one at a time. */
+function drawNews(g, t, now) {
   g.drawImage(t.img, t.x, t.y);
-  if (still.matches) { // no motion: one headline at a time
-    if (now - t.stepAt > 8000) { t.step = t.stepAt ? (t.step + 1) % t.parts.length : 0; t.stepAt = now; }
-    g.drawImage(t.parts[t.step], t.x + t.x0, t.y);
-  } else {
-    if (t.last) t.offset = (t.offset + 45 * t.k * Math.min(now - t.last, 250) / 1000) % t.len;
-    t.last = now;
-    let x = t.x + t.x0 - t.offset;
-    for (let i = 0; x < t.x + t.x1; i++) {
-      const c = t.parts[i % t.parts.length];
-      if (x + c.width > t.x + t.x0) g.drawImage(c, x, t.y);
-      x += c.width;
-    }
-  }
+  if (!still.matches) return;
+  if (now - t.stepAt > 8000) { t.step = t.stepAt ? (t.step + 1) % t.parts.length : 0; t.stepAt = now; }
+  g.save(); g.beginPath(); g.rect(t.x + t.x0, t.y, t.x1 - t.x0, t.img.height); g.clip();
+  g.drawImage(t.parts[t.step], t.x + t.x0, t.y);
   g.restore();
 }
-let frame = 0, shown = true, lastNews = 0;
+let frame = 0, shown = true;
 const visible = () => shown && !document.hidden;
 function wake() { if (!frame && visible()) frame = requestAnimationFrame(paint); }
 function paint(now) {
@@ -627,16 +645,9 @@ function paint(now) {
       else { d.cur = d.next; g.drawImage(cardFace(d.next, d.w, d.h, d.k, true), d.x, d.y); }
     }
     for (const t of s.tiles) g.drawImage(t.img, t.x, t.y);
+    if (s.news) drawNews(g, s.news, now);
     g.restore();
     s.dirty = false;
-  }
-  if (s.news) {
-    // about 30 frames a second is enough for the ticker, and only its own tile is painted
-    if (full || now - lastNews > 30) {
-      g.save(); g.translate(s.inset, s.inset); drawNews(g, s.news, now, full); g.restore();
-      lastNews = now;
-    }
-    if (!still.matches) moving = true;
   }
   if (moving) wake();
 }
@@ -647,14 +658,15 @@ function tick() {
   if (!visible()) return; // nothing is fetched or drawn while another page is on screen
   runJobs();
   if (scene && scene.tiles.some((t) => t.key === 'blockage' && JSON.stringify(read('blockage')) !== t.seen)) refresh();
-  if (scene && scene.news && still.matches) wake();
+  if (scene && scene.news && still.matches && performance.now() - scene.news.stepAt > 8000) repaint();
 }
-function back() { if (scene && scene.news) scene.news.last = 0; repaint(); tick(); }
+function back() { if (roll) { if (visible()) roll.play(); else roll.pause(); } repaint(); tick(); }
 if ('IntersectionObserver' in window) new IntersectionObserver((e) => {
   shown = e[e.length - 1].isIntersecting;
-  if (shown) back();
+  back();
 }).observe(face);
 document.addEventListener('visibilitychange', back);
+if (still.addEventListener) still.addEventListener('change', () => build());
 let resizing = 0;
 addEventListener('resize', () => { clearTimeout(resizing); resizing = setTimeout(build, 80); });
 /** Headlines, newest first, from lines of "title TAB date TAB bitcoin" (the last only for a feed that covers other coins). */

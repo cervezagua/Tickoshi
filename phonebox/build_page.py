@@ -38,5 +38,5 @@ carried = json.dumps(export, ensure_ascii=False).replace("<", "\\u003c")
 
 for name, text in (("tickoshi-page.json", json.dumps(export, ensure_ascii=False, indent=1) + "\n"),
                    ("tickoshi-setup.html", setup.replace("/*PAGE*/", carried))):
-    (HERE / name).write_text(text, encoding="utf-8")
+    (HERE / name).write_bytes(text.encode("utf-8"))  # not write_text: on Windows it would change the line endings
     print(f"{name}: {(HERE / name).stat().st_size / 1024:.0f} KB")
