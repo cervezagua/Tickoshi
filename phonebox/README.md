@@ -20,7 +20,7 @@ On Android older than 7.1.1 the phone doesn't trust the certificates of CoinGeck
 
 ## Settings
 
-Select the widget on the Tickoshi page. Its HTML has a `SETTINGS` block near the top, after the long font line:
+Select the widget on the Tickoshi page. Its HTML starts with a `SETTINGS` block:
 currency, border colour, finish, which tiles to show and in what order, the price interval and the two flashes.
 
 ## The computer script

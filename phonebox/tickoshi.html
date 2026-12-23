@@ -1,9 +1,3 @@
-<style>
-  /*FONT*/
-  body { background: transparent; }
-  canvas { display: block; width: 100vw; height: 100vh; }
-</style>
-<canvas id="face"></canvas>
 <script>
 // ── Settings ─────────────────────────────────────────────────────────────────
 const SETTINGS = {
@@ -17,7 +11,15 @@ const SETTINGS = {
   priceFlash: true,       // rim glows green / red when the price moves
   blockFlash: true,       // rim lights up when a block is mined
 };
-// ─────────────────────────────────────────────────────────────────────────────
+// ── End of the settings ──────────────────────────────────────────────────────
+</script>
+<style>
+  /*FONT*/
+  body { background: transparent; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+</style>
+<canvas id="face"></canvas>
+<script>
 // Tickoshi for PhoneBox: the drawing below is a port of the Pillow render engine
 // in Tickoshi.py, so the sizes and colours are the desktop widget's own. Sizes
 // are in its layout units; `k` is device pixels per unit.
