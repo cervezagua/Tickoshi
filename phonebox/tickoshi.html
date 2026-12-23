@@ -1,0 +1,591 @@
+<style>
+  /*FONT*/
+  body { background: transparent; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+</style>
+<canvas id="face"></canvas>
+<script>
+// ── Settings ─────────────────────────────────────────────────────────────────
+const SETTINGS = {
+  currency: 'USD',        // USD, TRY, EUR, GBP, JPY, RUB
+  border: 'Gold',         // Gold, Orange, White
+  finish: 'Gloss',        // Gloss, Matte
+  // In this order. Any of: fees, news, chart, fng, ath, height, blockage, hash,
+  // sats, change, halving, diff, mempool
+  tiles: ['fees', 'news', 'chart', 'fng', 'ath', 'height', 'blockage', 'hash'],
+  priceMinutes: 5,        // how often the price is refreshed (1 or more)
+  priceFlash: true,       // rim glows green / red when the price moves
+  blockFlash: true,       // rim lights up when a block is mined
+};
+// ─────────────────────────────────────────────────────────────────────────────
+// Tickoshi for PhoneBox: the drawing below is a port of the Pillow render engine
+// in Tickoshi.py, so the sizes and colours are the desktop widget's own. Sizes
+// are in its layout units; `k` is device pixels per unit.
+(() => {
+'use strict';
+const BORDERS = { Gold: ['#c9a84c', '#6a5820'], Orange: ['#f7931a', '#9a5a0c'], White: ['#cccccc', '#666666'] };
+const SIGNS = { USD: '$', TRY: '₺', EUR: '€', GBP: '£', JPY: '¥', RUB: '₽' };
+const LABELS = {
+  sats: 'SATS', change: '24H', height: 'HEIGHT', blockage: 'BLOCK', halving: 'HALVING', diff: 'DIFF',
+  hash: 'HASH', mempool: 'MEMP', chart: 'CHART', fng: 'F&G', ath: 'ATH' };
+const CUR = SIGNS[SETTINGS.currency] ? SETTINGS.currency : 'USD';
+const rgb = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
+const [HI, LO] = (BORDERS[SETTINGS.border] || BORDERS.Gold).map(rgb);
+const MATTE = SETTINGS.finish === 'Matte';
+const WHITE = [255, 255, 255], SILVER = [196, 200, 210], BLACK = [0, 0, 0], FACE = [8, 8, 10];
+const UP = [24, 197, 88], DOWN = [230, 59, 59];
+const NEWS_KEY = 'tickoshi-news';
+const FONT = 'TickoshiFace, "Segoe UI", Roboto, sans-serif';
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const css = (c, a = 1) => `rgba(${c.map(Math.round).join(',')},${a})`;
+const smooth = (t) => t * t * (3 - 2 * t);
+const isNum = (v) => typeof v === 'number' && isFinite(v);
+
+// ── Render engine ────────────────────────────────────────────────────────────
+function layer(w, h) {
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h));
+  return [c, c.getContext('2d')];
+}
+const CAN_BLUR = 'filter' in document.createElement('canvas').getContext('2d');
+function rr(g, x, y, w, h, r) {
+  r = Math.max(0, Math.min(r, w / 2, h / 2));
+  g.beginPath();
+  g.moveTo(x + r, y);
+  g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r);
+  g.closePath();
+}
+function vgrad(g, y0, y1, stops) {
+  const f = g.createLinearGradient(0, y0, 0, y1);
+  for (const [t, c, a] of stops) f.addColorStop(t, css(c, a));
+  return f;
+}
+/** Runs draw() blurred; without canvas filters (Safari) the soft glows are left out. */
+function blurred(g, px, alpha, draw) {
+  if (!CAN_BLUR) return;
+  g.save(); g.filter = `blur(${px}px)`; g.globalAlpha = alpha; draw(); g.restore();
+}
+
+let cards = new Map();
+/** Raised card as [base, overlay]; text goes between the two. */
+function cardLayers(w, h, pad, r, k, seam) {
+  const key = [w, h, pad, r, k, seam].join();
+  if (cards.has(key)) return cards.get(key);
+  const W = w + 2 * pad, H = h + 2 * pad, mid = pad + h / 2;
+  const [base, g] = layer(W, H), [over, o] = layer(W, H);
+  const rw = Math.min(2 * k, pad * 0.5), drop = Math.min(1.4 * k, pad * 0.3), hair = 0.6 * k;
+  const outer = (dy = 0) => rr(g, pad - rw, pad - rw + dy, w + 2 * rw, h + 2 * rw, r + rw);
+  g.fillStyle = css(FACE); g.fillRect(0, 0, W, H);
+  blurred(g, pad * 0.22, 1, () => { g.fillStyle = '#000'; outer(drop); g.fill(); });
+  if (!MATTE) blurred(g, pad * 0.25, 0.16, () => { g.fillStyle = css(HI); outer(); g.fill(); });
+  g.fillStyle = vgrad(g, 0, H, MATTE
+    ? [[0, mix(HI, LO, 0.25)], [1, mix(HI, LO, 0.7)]]
+    : [[0, mix(HI, WHITE, 0.12)], [0.2, HI], [0.65, mix(HI, LO, 0.7)], [0.88, LO], [1, mix(LO, HI, 0.6)]]);
+  outer(); g.fill();
+  g.fillStyle = 'rgb(2,2,3)';
+  rr(g, pad - hair, pad - hair, w + 2 * hair, h + 2 * hair, r + hair); g.fill();
+  g.save();
+  rr(g, pad, pad, w, h, r); g.clip();
+  if (seam) {
+    g.fillStyle = vgrad(g, 0, mid, MATTE ? [[0, [20, 21, 24]], [1, [17, 18, 21]]]
+      : [[0, [30, 31, 36]], [0.25, [21, 22, 26]], [1, [14, 15, 18]]]);
+    g.fillRect(0, 0, W, mid);
+    g.fillStyle = vgrad(g, mid, H, MATTE ? [[0, [15, 16, 18]], [1, [12, 13, 15]]] : [[0, [11, 12, 14]], [1, [5, 5, 7]]]);
+    g.fillRect(0, mid, W, H - mid);
+  } else {
+    g.fillStyle = vgrad(g, 0, H, MATTE ? [[0, [19, 20, 23]], [1, [13, 14, 16]]]
+      : [[0, [27, 28, 33]], [0.3, [17, 18, 21]], [1, [7, 7, 9]]]);
+    g.fillRect(0, 0, W, H);
+  }
+  g.restore();
+
+  if (!MATTE) { // glass highlight fading down the upper part
+    const gh = h * (seam ? 0.46 : 0.5);
+    o.save(); rr(o, pad, pad, w, h, r); o.clip();
+    o.fillStyle = vgrad(o, pad, pad + gh, [[0, WHITE, 18 / 255], [1, WHITE, 0]]);
+    o.fillRect(0, pad, W, gh); o.restore();
+  }
+  // Lit top edge and shaded bottom edge: the card minus itself shifted.
+  const edge = (color, alpha, shift, y0, y1) => {
+    y0 = Math.round(y0); y1 = Math.round(y1); // a band ending between two pixels leaves a faint line across the card
+    const [m, e] = layer(W, H);
+    e.beginPath(); e.rect(0, y0, W, y1 - y0); e.clip();
+    e.fillStyle = css(color); rr(e, pad, pad, w, h, r); e.fill();
+    e.globalCompositeOperation = 'destination-out'; rr(e, pad, pad + shift, w, h, r); e.fill();
+    o.globalAlpha = alpha; o.drawImage(m, 0, 0); o.globalAlpha = 1;
+  };
+  edge(WHITE, MATTE ? 0.07 : 0.2, Math.max(1, 1.2 * k), 0, pad + h / 3);
+  edge(BLACK, MATTE ? 0.3 : 0.6, -Math.max(1, 1.6 * k), pad + h * 2 / 3, H);
+  if (seam) {
+    o.fillStyle = 'rgb(2,2,3)'; o.fillRect(pad, mid - 0.9 * k, w, 1.8 * k);
+    o.fillStyle = 'rgb(30,31,36)'; o.fillRect(pad, mid + 0.9 * k, w, 0.7 * k);
+    o.fillStyle = 'rgb(2,2,3)';
+    for (const x of [pad, pad + w - 3.2 * k]) { rr(o, x, mid - 6 * k, 3.2 * k, 12 * k, 1.2 * k); o.fill(); }
+  }
+  const pair = [base, over];
+  cards.set(key, pair);
+  return pair;
+}
+
+const ruler = layer(1, 1)[1];
+const setFont = (g, px) => { g.font = `700 ${px}px ${FONT}`; };
+function widthOf(text, px) { setFont(ruler, px); return ruler.measureText(text).width; }
+const fitPx = (text, px, max) => { const w = widthOf(text, px); return w > max && max > 0 ? px * max / w : px; };
+
+/** Gradient-filled text with a soft shadow, centred on the cap height. */
+function drawText(g, x, cy, text, px, top, bot, k, align = 'center', glow = null) {
+  if (!text) return;
+  g.save();
+  setFont(g, px); g.textAlign = align; g.textBaseline = 'alphabetic';
+  const by = cy + g.measureText('0').actualBoundingBoxAscent / 2;
+  const box = g.measureText(text);
+  blurred(g, 1.6 * k, MATTE ? 0.45 : 0.9, () => { g.fillStyle = '#000'; g.fillText(text, x, by + 2.2 * k); });
+  if (glow && !MATTE) blurred(g, 5 * k, 0.35, () => { g.fillStyle = css(glow); g.fillText(text, x, by); });
+  if (MATTE && !glow) top = bot = mix(top, bot, 0.5);
+  g.fillStyle = vgrad(g, by - box.actualBoundingBoxAscent, by + box.actualBoundingBoxDescent + 0.01, [[0, top], [1, bot]]);
+  g.fillText(text, x, by);
+  g.restore();
+}
+
+/** One price-row card (digit or currency sign). */
+let faces = new Map();
+function cardFace(ch, w, h, k, seam) {
+  const key = [ch, w, h, seam].join('|');
+  if (faces.has(key)) return faces.get(key);
+  const pad = 4 * k, [base, over] = cardLayers(w, h, pad, 10 * k, k, seam);
+  const [c, g] = layer(w + 2 * pad, h + 2 * pad);
+  g.drawImage(base, 0, 0);
+  drawText(g, pad + w / 2, pad + h / 2, ch, 62 * 4 / 3 * k, WHITE, SILVER, k);
+  g.drawImage(over, 0, 0);
+  faces.set(key, c);
+  return c;
+}
+
+function labelFace(w, h, k) {
+  const pad = 4 * k, [base, over] = cardLayers(w, h, pad, 10 * k, k, false);
+  const [c, g] = layer(w + 2 * pad, h + 2 * pad);
+  g.drawImage(base, 0, 0);
+  const cx = pad + w / 2, cy = pad + h / 2, px = 16 * 4 / 3 * k, lw = Math.min(w, 78 * k) * 0.6, y = cy + h * 0.01;
+  drawText(g, cx, cy - h * 0.17, 'BTC', px, WHITE, SILVER, k);
+  drawText(g, cx, cy + h * 0.19, CUR, px, mix(HI, WHITE, 0.2), HI, k);
+  g.fillStyle = 'rgb(3,3,4)'; g.fillRect(cx - lw / 2, y - 0.7 * k, lw, 1.3 * k);
+  g.fillStyle = css(mix(HI, BLACK, 0.25)); g.fillRect(cx - lw / 2, y + 0.6 * k, lw, 0.8 * k);
+  g.drawImage(over, 0, 0);
+  return c;
+}
+
+/** A [ LABEL | value  unit ] tile. v = { value, unit, color, spark } */
+function statFace(label, v, w, h, k, div) {
+  const pad = 4 * k, [base, over] = cardLayers(w, h, pad, 8 * k, k, false);
+  const [c, g] = layer(w + 2 * pad, h + 2 * pad);
+  g.drawImage(base, 0, 0);
+  const cy = pad + h / 2, x = pad + div;
+  drawText(g, pad + div / 2, cy, label, fitPx(label, 16 * 4 / 3 * k, div - 8 * k), HI, HI, k);
+  g.fillStyle = 'rgb(3,3,4)'; g.fillRect(x - 0.8 * k, pad + 1.5 * k, 1.2 * k, h - 3 * k);
+  g.fillStyle = 'rgb(34,35,40)'; g.fillRect(x + 0.4 * k, pad + 1.5 * k, 0.7 * k, h - 3 * k);
+  const { value, unit = '', spark } = v;
+  let tint = v.color || null;
+  if (!tint && /^[+-]\d/.test(value)) tint = value[0] === '+' ? UP : DOWN;
+  const vx = x + 8 * k, ux = pad + w - 6 * k, vpx = 62 * 0.4 * 4 / 3 * k;
+  let upx = 16 * 0.65 * 4 / 3 * k, room = ux - widthOf(unit, upx) - 5 * k - vx;
+  // The number is what the tile is for: the unit gives way first, by up to 30%.
+  const short = widthOf(value, vpx) - room;
+  if (short > 0 && unit) {
+    const uw = widthOf(unit, upx);
+    upx = fitPx(unit, upx, Math.max(uw * 0.7, uw - short));
+    room = ux - widthOf(unit, upx) - 5 * k - vx;
+  }
+  if (spark && spark.length > 1) drawSpark(g, vx, pad + h * 0.22, room - 5 * k, h * 0.56, spark, k);
+  else drawText(g, vx, cy, value, fitPx(value, vpx, room), tint ? mix(tint, WHITE, 0.45) : WHITE, tint || SILVER, k, 'left', tint);
+  drawText(g, ux, cy, unit, upx, [150, 153, 163], [112, 115, 124], k, 'right');
+  g.drawImage(over, 0, 0);
+  return c;
+}
+
+function drawSpark(g, x, y, w, h, pts, k) {
+  if (w < 4 * k) return;
+  const lo = Math.min(...pts), span = (Math.max(...pts) - lo) || 1, n = pts.length - 1;
+  const xy = pts.map((v, i) => [x + w * i / n, y + h - h * (v - lo) / span]);
+  const c = pts[n] >= pts[0] ? UP : DOWN;
+  const trace = () => { g.beginPath(); xy.forEach(([a, b], i) => (i ? g.lineTo(a, b) : g.moveTo(a, b))); };
+  g.save();
+  trace(); g.lineTo(x + w, y + h); g.lineTo(x, y + h); g.closePath();
+  g.fillStyle = vgrad(g, y, y + h, [[0, c, 70 / 255], [1, c, 0]]); g.fill();
+  g.lineWidth = Math.max(1, 1.7 * k); g.lineJoin = 'round';
+  if (!MATTE) blurred(g, 2.5 * k, 0.5, () => { g.strokeStyle = css(c); trace(); g.stroke(); });
+  g.strokeStyle = css(mix(c, WHITE, 0.25)); trace(); g.stroke();
+  g.fillStyle = css(mix(c, WHITE, 0.5));
+  g.beginPath(); g.arc(xy[n][0], xy[n][1], 2.4 * k, 0, 7); g.fill();
+  g.restore();
+}
+
+/** The chassis: at rest, or (pulse) the layer that is faded over it for a flash. */
+function chassis(w, h, k, pulse) {
+  const [c, g] = layer(w, h), R = 9 * k, bw = 3 * k;
+  const c1 = pulse || HI, c2 = pulse ? mix(pulse, BLACK, 0.5) : LO;
+  g.save(); rr(g, 0, 0, w, h, R); g.clip();
+  g.fillStyle = css(FACE); g.fillRect(0, 0, w, h);
+  const glowRing = () => { g.strokeStyle = css(c1); g.lineWidth = bw; rr(g, bw / 2, bw / 2, w - bw, h - bw, R); g.stroke(); };
+  if (pulse) blurred(g, 9 * k, 1, glowRing);
+  else if (!MATTE) blurred(g, 5 * k, 0.55, glowRing);
+  g.fillStyle = MATTE ? vgrad(g, 0, h, [[0, mix(c1, c2, 0.2)], [1, mix(c1, c2, 0.65)]])
+    : vgrad(g, 0, h, [[0, mix(c1, WHITE, 0.15)], [0.06, c1], [0.5, mix(c1, c2, 0.6)], [0.94, c1], [1, mix(c1, c2, 0.5)]]);
+  g.beginPath(); // outer rounded box minus the inner one
+  const box = (x, y, bwid, bh, r) => { g.moveTo(x + r, y); g.arcTo(x + bwid, y, x + bwid, y + bh, r); g.arcTo(x + bwid, y + bh, x, y + bh, r); g.arcTo(x, y + bh, x, y, r); g.arcTo(x, y, x + bwid, y, r); g.closePath(); };
+  box(0, 0, w, h, R); box(bw, bw, w - 2 * bw, h - 2 * bw, R - bw);
+  g.fill('evenodd');
+  g.strokeStyle = 'rgba(0,0,0,.85)'; g.lineWidth = k;
+  rr(g, bw + k / 2, bw + k / 2, w - 2 * bw - k, h - 2 * bw - k, R - bw); g.stroke();
+  // the tiles stand on a plain face: the glow shows only in the strip next to the rim
+  g.fillStyle = css(FACE); g.fillRect(6 * k, 6 * k, w - 12 * k, h - 12 * k);
+  g.restore();
+  return c;
+}
+
+// ── Data ─────────────────────────────────────────────────────────────────────
+const D = { price: null, change: null, ath: null, spark: null, fees: {}, height: null, blockTs: null, blockFor: null,
+  diff: null, hash: null, mempool: null, fng: null, news: [] };
+
+async function getJson(url) {
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 10000);
+  try {
+    const r = await fetch(url, { signal: stop.signal });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return await r.json();
+  } finally { clearTimeout(timer); }
+}
+const MEMPOOL = 'https://mempool.space/api/';
+const uses = (...keys) => keys.some((k) => SETTINGS.tiles.includes(k));
+
+function setPrice(p) {
+  const was = D.price;
+  D.price = p;
+  if (SETTINGS.priceFlash && was !== null && Math.round(p) !== Math.round(was)) flash(p > was ? UP : DOWN);
+}
+async function loadMarket() {
+  try {
+    const row = (await getJson('https://api.coingecko.com/api/v3/coins/markets?ids=bitcoin&sparkline=true&vs_currency=' + CUR.toLowerCase()))[0];
+    // CoinGecko can answer 200 without a quote when it is throttling
+    if (!(row.current_price > 0)) throw new Error('no quote');
+    if (isNum(row.price_change_percentage_24h)) D.change = row.price_change_percentage_24h;
+    if (isNum(row.ath_change_percentage)) D.ath = row.ath_change_percentage;
+    const pts = ((row.sparkline_in_7d || {}).price || []).filter(isNum).slice(-24);
+    if (pts.length > 1) D.spark = pts;
+    setPrice(row.current_price);
+    return true;
+  } catch (e) {
+    // mempool.space quotes USD, EUR, GBP and JPY; the CoinGecko retry stays due either way
+    const p = (await getJson(MEMPOOL + 'v1/prices'))[CUR];
+    if (p > 0) setPrice(p);
+    return false;
+  }
+}
+async function loadNetwork() {
+  const jobs = [];
+  if (uses('fees')) jobs.push(getJson(MEMPOOL + 'v1/fees/recommended').then((f) => {
+    D.fees = { low: f.hourFee, med: f.halfHourFee, high: f.fastestFee };
+  }));
+  if (uses('mempool')) jobs.push(getJson(MEMPOOL + 'mempool').then((m) => { if (isNum(m.vsize)) D.mempool = m.vsize / 1e6; }));
+  if (SETTINGS.blockFlash || uses('height', 'blockage', 'halving', 'diff')) jobs.push((async () => {
+    const d = await getJson(MEMPOOL + 'v1/difficulty-adjustment');
+    if (isNum(d.difficultyChange)) D.diff = d.difficultyChange;
+    const tip = d.nextRetargetHeight - d.remainingBlocks; // the tip, without asking for the 30 KB block list
+    if (!isNum(tip)) return;
+    if (tip > (D.height || 0)) {
+      if (D.height && SETTINGS.blockFlash && !pulse) flash(mix(HI, WHITE, 0.6));
+      D.height = tip;
+    }
+    if (uses('blockage') && D.blockFor !== D.height) {
+      const b = (await getJson(MEMPOOL + 'v1/blocks'))[0];
+      if (b && isNum(b.timestamp)) { D.blockTs = b.timestamp; D.blockFor = b.height; }
+    }
+  })());
+  // one endpoint failing must not blank the others
+  const done = await Promise.all(jobs.map((j) => j.then(() => true, () => false)));
+  return done.every(Boolean);
+}
+async function loadHash() {
+  const h = (await getJson(MEMPOOL + 'v1/mining/hashrate/3d')).currentHashrate;
+  if (!(h > 0)) return false;
+  D.hash = h / 1e18;
+  return true;
+}
+async function loadFng() {
+  const row = (await getJson('https://api.alternative.me/fng/?limit=1')).data[0], v = parseInt(row.value, 10);
+  if (!(v >= 0 && v <= 100)) return false;
+  D.fng = { value: v, label: String(row.value_classification || '').slice(0, 14) };
+  return true;
+}
+const JOBS = [
+  { run: loadMarket, every: Math.max(1, SETTINGS.priceMinutes || 5) * 60 },
+  { run: loadNetwork, every: 60, on: SETTINGS.blockFlash || uses('fees', 'mempool', 'height', 'blockage', 'halving', 'diff') },
+  { run: loadHash, every: 600, on: uses('hash') },
+  { run: loadFng, every: 3600, on: uses('fng') },
+];
+function runJobs() {
+  const now = Date.now();
+  for (const j of JOBS) {
+    if (j.on === false || j.busy || now < (j.due || 0)) continue;
+    j.busy = true;
+    // whatever happens, the next round is armed here; a failed one comes back within a minute
+    Promise.resolve().then(j.run).catch(() => false).then((ok) => {
+      j.busy = false;
+      j.due = Date.now() + (ok ? j.every : Math.min(60, j.every)) * 1000;
+      refresh();
+    });
+  }
+}
+
+const group = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
+function signed(v) {
+  if (!isNum(v)) return '--';
+  const digits = Math.abs(v) < 10 ? 2 : 1, s = Math.abs(v).toFixed(digits);
+  return Number(s) === 0 ? s : (v < 0 ? '-' : '+') + s;
+}
+const fee = (v) => (isNum(v) ? String(v >= 10 ? Math.round(v) : Math.round(v * 10) / 10) : '--');
+function fngColor(v) {
+  return v < 25 ? DOWN : v < 45 ? [247, 147, 26] : v < 55 ? null : v < 75 ? [150, 220, 120] : UP;
+}
+function age(ts) {
+  if (!ts) return '--';
+  const s = Math.max(0, Math.floor(Date.now() / 1000 - ts));
+  if (s < 60) return s + 's';
+  return s < 3600 ? Math.floor(s / 60) + 'm' : Math.floor(s / 3600) + 'h' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + 'm';
+}
+function read(key) {
+  const big = (v, d) => (isNum(v) ? (v >= 100 ? group(Math.round(v)) : v.toFixed(d)) : '--');
+  switch (key) {
+    case 'low': case 'med': case 'high': return { value: fee(D.fees[key]), unit: 'sat/vB' };
+    case 'sats': return { value: D.price ? group(Math.round(1e8 / D.price)) : '--', unit: 'per ' + SIGNS[CUR] };
+    case 'change': return { value: signed(D.change), unit: '%' };
+    case 'ath': return { value: signed(D.ath), unit: '%' };
+    case 'diff': return { value: signed(D.diff), unit: '%' };
+    case 'height': return { value: D.height ? group(D.height) : '--', unit: 'blk' };
+    case 'halving': return { value: D.height ? group(Math.floor((210000 - D.height % 210000) * 10 / 1440)) : '--', unit: 'days' };
+    case 'blockage': return { value: age(D.blockTs), unit: 'ago' };
+    case 'hash': return { value: big(D.hash, 1), unit: 'EH/s' };
+    case 'mempool': return { value: big(D.mempool, 1), unit: 'MB' };
+    case 'chart': return { value: D.spark ? '' : '--', unit: '24h', spark: D.spark };
+    case 'fng': return D.fng ? { value: String(D.fng.value), unit: D.fng.label, color: fngColor(D.fng.value) } : { value: '--' };
+  }
+  return { value: '--' };
+}
+
+// ── Layout ───────────────────────────────────────────────────────────────────
+/** Rows of tile keys for `cols` tiles a row: Tickoshi's rule (_layout_rows), for any number of columns. */
+function layoutRows(cols) {
+  const rows = []; let pending = [], at = 0;
+  for (const key of new Set(SETTINGS.tiles)) {
+    if (key === 'fees') { if (cols === 1) rows.push(['low'], ['med'], ['high']); else rows.push(['low', 'med', 'high']); }
+    else if (key === 'news') { if (D.news.length) rows.push(['news']); }
+    else if (LABELS[key]) {
+      if (!pending.length) at = rows.length;
+      pending.push(key);
+      if (pending.length === cols) { rows.push(pending); pending = []; }
+    }
+  }
+  if (pending.length) rows.splice(at, 0, pending);
+  return rows;
+}
+const face = document.getElementById('face'), screen = face.getContext('2d');
+let scene = null, pulse = null;
+
+function build() {
+  const dpr = Math.min(3, window.devicePixelRatio || 1), fullW = Math.floor(innerWidth * dpr), fullH = Math.floor(innerHeight * dpr);
+  if (fullW < 60 || fullH < 60) { scene = null; return; }
+  face.width = fullW; face.height = fullH;
+  // PhoneBox rounds a widget's corners (22 px at most by default); this much room keeps them off the tighter chassis corners
+  const inset = Math.ceil(5 * dpr), W = fullW - 2 * inset, H = fullH - 2 * inset;
+  cards = new Map(); faces = new Map();
+  const digits = D.price === null ? 5 : Math.min(9, String(Math.round(D.price)).length);
+  const natural = 86 + 8 + 73 + 8 + digits * 96 - 8;
+  // The price row is as wide as the page. Tiles share what is left: try each number of columns and keep the one with
+  // the largest tiles that still have room for "HEIGHT 975,263 blk".
+  let kp = Math.min(W / (natural + 12), H / 130), best = null;
+  for (;;) {
+    best = null;
+    for (let cols = 1; cols <= 4; cols++) {
+      const rows = layoutRows(cols);
+      if (!rows.length) { best = { rows, kt: kp }; break; }
+      const most = Math.max(...rows.map((r) => r.length));
+      const kt = Math.min((H - 130 * kp) / (66 * rows.length), W / (most * 215 + 12));
+      if (!best || kt > best.kt * 1.02) best = { rows, kt };
+    }
+    if (best.kt >= 0.6 * kp || kp < 0.1) break;
+    kp *= 0.98;
+  }
+  const { rows, kt } = best, kb = Math.min(kp, kt), fp = 6 * kb, gap = 8 * kb, inner = W - 2 * fp;
+  const th = 58 * kt, total = 2 * fp + 118 * kp + rows.length * (th + 8 * kt), y0 = Math.round(Math.max(0, (H - total) / 2));
+  scene = { W, H: total, inset, y0, kb, rest: chassis(W, total, kb), digits: [], fixed: [], tiles: [], news: null, dirty: true };
+  // price row: the desktop widget's widths, stretched evenly when the page is wider
+  const stretch = (inner - (digits + 1) * gap) / (natural - (digits + 1) * 8), y = y0 + fp;
+  const cw = (u) => u * stretch - 8 * kp; // card width without its padding
+  let x = fp;
+  scene.fixed.push({ x, y, img: labelFace(cw(86), 110 * kp, kp) }); x += 86 * stretch + gap;
+  scene.fixed.push({ x, y, img: cardFace(SIGNS[CUR], cw(73), 110 * kp, kp, false) }); x += 73 * stretch + gap;
+  for (let i = 0; i < digits; i++) {
+    scene.digits.push({ x, y, w: cw(88), h: 110 * kp, k: kp, cur: '', next: '', at: 0 });
+    x += 88 * stretch + gap;
+  }
+  let ty = y + 118 * kp;
+  for (const keys of rows) {
+    ty += 8 * kt;
+    const tw = (inner - (keys.length - 1) * gap) / keys.length;
+    keys.forEach((key, i) => {
+      const t = { key, x: fp + i * (tw + gap), y: ty, w: tw - 8 * kt, h: 50 * kt, k: kt, seen: null, img: null };
+      // a full-width tile keeps a label zone of normal size
+      t.div = Math.min(t.w * 0.38, (rows.some((r) => r.length > 1) ? 94 : 140) * kt);
+      if (key === 'news') scene.news = buildNews(t); else scene.tiles.push(t);
+    });
+    ty += th;
+  }
+  refresh(true);
+}
+
+function buildNews(t) {
+  const { w, h, k } = t, pad = 4 * k, px = 16 * 4 / 3 * k, gap = 30 * k, cy = pad + h / 2;
+  t.img = statFace('NEWS', { value: '' }, w, h, k, t.div);
+  t.x0 = pad + t.div + 2 * k; t.x1 = pad + w - 3 * k;
+  t.parts = D.news.map((title) => {
+    const [c, g] = layer(widthOf(title, px) + gap, h + 2 * pad); // transparent: the card shows through
+    g.fillStyle = css(HI); g.beginPath(); g.arc(gap / 2, cy, 2.6 * k, 0, 7); g.fill();
+    drawText(g, gap, cy, title, px, WHITE, SILVER, k, 'left');
+    return c;
+  });
+  t.len = t.parts.reduce((n, c) => n + c.width, 0);
+  t.offset = 0; t.last = 0; t.step = 0; t.stepAt = 0;
+  return t;
+}
+
+/** Puts the current values on the tiles; only what changed is drawn again. */
+function refresh(initial) {
+  if (!scene) return;
+  const text = D.price === null ? '-----' : String(Math.round(D.price)).slice(-9);
+  if (text.length !== scene.digits.length) { build(); return; }
+  const now = performance.now();
+  scene.digits.forEach((d, i) => {
+    if (d.next === text[i]) return;
+    d.cur = initial === true || still.matches ? text[i] : d.next;
+    d.next = text[i]; d.at = now;
+  });
+  for (const t of scene.tiles) {
+    const v = read(t.key), seen = JSON.stringify(v);
+    if (seen === t.seen) continue;
+    t.seen = seen;
+    t.img = statFace(LABELS[t.key] || t.key.toUpperCase(), v, t.w, t.h, t.k, t.div);
+  }
+  repaint();
+}
+function flash(color) { pulse = { color, at: performance.now(), img: null }; wake(); }
+
+// ── Painting ─────────────────────────────────────────────────────────────────
+const FLIP_MS = 260, PULSE_MS = 3000;
+/** The split-flap fold: the old top flap folds down, then the new bottom flap swings down over the old one. */
+function drawFlip(g, d, t) {
+  const a = cardFace(d.cur, d.w, d.h, d.k, true), b = cardFace(d.next, d.w, d.h, d.k, true);
+  const W = a.width, H = a.height, mid = Math.floor(H / 2), top = Math.max(0, Math.floor(1.6 * d.k));
+  g.drawImage(b, 0, 0, W, mid, d.x, d.y, W, mid);
+  g.drawImage(a, 0, mid, W, H - mid, d.x, d.y + mid, W, H - mid);
+  const flap = (img, sy, sh, dy, dh, dark) => {
+    if (dh < 1) return;
+    g.drawImage(img, 0, sy, W, sh, d.x, dy, W, dh);
+    g.fillStyle = `rgba(0,0,0,${dark})`; g.fillRect(d.x, dy, W, dh);
+  };
+  if (t < 0.5) { const f = 1 - t * 2, fh = (mid - top) * f; flap(a, top, mid - top, d.y + mid - fh, fh, 0.55 * (1 - f)); }
+  else { const f = (t - 0.5) * 2; flap(b, mid, H - top - mid, d.y + mid, (H - top - mid) * f, 0.45 * (1 - f)); }
+}
+function drawNews(g, t, now, full) {
+  if (full) g.drawImage(t.img, t.x, t.y);
+  // Between full paints only the text window is painted, on whole pixels: a soft edge painted over itself 30 times a
+  // second would harden.
+  const left = Math.round(t.x + t.x0), top = Math.round(t.y + 4 * t.k);
+  g.save(); g.beginPath(); g.rect(left, top, Math.round(t.x + t.x1) - left, Math.floor(t.h)); g.clip();
+  g.drawImage(t.img, t.x, t.y);
+  if (still.matches) { // no motion: one headline at a time
+    if (now - t.stepAt > 8000) { t.step = t.stepAt ? (t.step + 1) % t.parts.length : 0; t.stepAt = now; }
+    g.drawImage(t.parts[t.step], t.x + t.x0, t.y);
+  } else {
+    if (t.last) t.offset = (t.offset + 45 * t.k * Math.min(now - t.last, 250) / 1000) % t.len;
+    t.last = now;
+    let x = t.x + t.x0 - t.offset;
+    for (let i = 0; x < t.x + t.x1; i++) {
+      const c = t.parts[i % t.parts.length];
+      if (x + c.width > t.x + t.x0) g.drawImage(c, x, t.y);
+      x += c.width;
+    }
+  }
+  g.restore();
+}
+let frame = 0, shown = true, lastNews = 0;
+const visible = () => shown && !document.hidden;
+function wake() { if (!frame && visible()) frame = requestAnimationFrame(paint); }
+function paint(now) {
+  frame = 0;
+  if (!scene || !visible()) return;
+  const s = scene, g = screen;
+  let full = s.dirty, moving = false;
+  if (pulse || s.digits.some((d) => d.cur !== d.next)) full = moving = true;
+  if (full) {
+    g.clearRect(0, 0, face.width, face.height);
+    g.save(); g.translate(s.inset, s.inset);
+    g.drawImage(s.rest, 0, s.y0);
+    if (pulse) {
+      const t = Math.max(0, now - pulse.at) / PULSE_MS;
+      if (t >= 1) pulse = null;
+      else {
+        pulse.img = pulse.img && pulse.of === s ? pulse.img : chassis(s.W, s.H, s.kb, pulse.color);
+        pulse.of = s;
+        g.globalAlpha = 1 - smooth(t); g.drawImage(pulse.img, 0, s.y0); g.globalAlpha = 1;
+      }
+    }
+    for (const c of s.fixed) g.drawImage(c.img, c.x, c.y);
+    for (const d of s.digits) {
+      const t = Math.max(0, now - d.at) / FLIP_MS;
+      if (d.cur !== d.next && t < 1) drawFlip(g, d, smooth(t));
+      else { d.cur = d.next; g.drawImage(cardFace(d.next, d.w, d.h, d.k, true), d.x, d.y); }
+    }
+    for (const t of s.tiles) g.drawImage(t.img, t.x, t.y);
+    g.restore();
+    s.dirty = false;
+  }
+  if (s.news) {
+    // about 30 frames a second is enough for the ticker, and only its own tile is painted
+    if (full || now - lastNews > 30) {
+      g.save(); g.translate(s.inset, s.inset); drawNews(g, s.news, now, full); g.restore();
+      lastNews = now;
+    }
+    if (!still.matches) moving = true;
+  }
+  if (moving) wake();
+}
+const repaint = () => { if (scene) scene.dirty = true; wake(); };
+
+// ── Start ────────────────────────────────────────────────────────────────────
+function tick() {
+  if (!visible()) return; // nothing is fetched or drawn while another page is on screen
+  runJobs();
+  if (scene && scene.tiles.some((t) => t.key === 'blockage' && JSON.stringify(read('blockage')) !== t.seen)) refresh();
+  if (scene && scene.news && still.matches) wake();
+}
+function back() { if (scene && scene.news) scene.news.last = 0; repaint(); tick(); }
+if ('IntersectionObserver' in window) new IntersectionObserver((e) => {
+  shown = e[e.length - 1].isIntersecting;
+  if (shown) back();
+}).observe(face);
+document.addEventListener('visibilitychange', back);
+let resizing = 0;
+addEventListener('resize', () => { clearTimeout(resizing); resizing = setTimeout(build, 80); });
+if (window.phonebox) window.phonebox.on('push', (items) => {
+  const item = items && items[NEWS_KEY], data = item && item.data;
+  const news = (data && Array.isArray(data.items) ? data.items : []).filter((s) => typeof s === 'string' && s.trim()).slice(0, 15).map((s) => s.trim().slice(0, 110));
+  if (news.join('\n') === D.news.join('\n')) return;
+  D.news = news;
+  if (scene) build();
+});
+const font = document.fonts.load(`700 40px ${FONT}`, '0$').catch(() => {});
+Promise.race([font, new Promise((r) => setTimeout(r, 2000))]).then(() => { build(); tick(); setInterval(tick, 1000); });
+})();
+</script>

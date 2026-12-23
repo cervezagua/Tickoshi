@@ -1,0 +1,28 @@
+#!/usr/bin/env python3
+"""Builds tickoshi-page.json, the file PhoneBox imports, from tickoshi.html.
+
+    python3 phonebox/build_page.py
+
+Needs nothing but Python. font.woff2 is a subset of DejaVu Sans Bold (see
+FONT-LICENSE.txt), carried inside the page so it looks the same on every phone.
+"""
+import base64, json
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+font = base64.b64encode((HERE / "font.woff2").read_bytes()).decode()
+html = (HERE / "tickoshi.html").read_text(encoding="utf-8")
+assert html.count("/*FONT*/") == 1
+html = html.replace("/*FONT*/", "@font-face { font-family: TickoshiFace; font-weight: 700; "
+                    f"src: url(data:font/woff2;base64,{font}) format('woff2'); }}")
+
+options = {"html": html, "url": "", "transparent": True, "swipe": True, "spectrum": False}
+page = {
+    "id": "tickoshi", "title": "Tickoshi", "icon": "\u20bf", "enabled": True, "upright": True,
+    "widgets": [{"id": "tickoshi", "type": "html", "x": 0, "y": 0, "w": 12, "h": 6,
+                 "upright": {"x": 0, "y": 0, "w": 6, "h": 12}, "options": options}],
+}
+out = HERE / "tickoshi-page.json"
+out.write_text(json.dumps({"phonebox": "pages", "version": 1, "pages": [page]}, ensure_ascii=False, indent=1) + "\n",
+               encoding="utf-8")
+print(f"{out.name}: {out.stat().st_size / 1024:.0f} KB")
