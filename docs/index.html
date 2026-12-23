@@ -3,8 +3,44 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Support Tickoshi</title>
-<meta name="description" content="Buy the author of Tickoshi a coffee: Lightning, Bitcoin or Monero, sent directly.">
+<title>Tickoshi: Bitcoin price ticker widget for Windows, macOS and Linux</title>
+<meta name="description" content="Tickoshi is a free, open-source Bitcoin price ticker for Windows, macOS and Linux: live BTC price, mempool fees, block height, halving countdown and news.">
+<link rel="canonical" href="https://cervezagua.github.io/Tickoshi/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Tickoshi">
+<meta property="og:title" content="Tickoshi: Bitcoin price ticker widget for Windows, macOS and Linux">
+<meta property="og:description" content="Tickoshi is a free, open-source Bitcoin price ticker for Windows, macOS and Linux: live BTC price, mempool fees, block height, halving countdown and news.">
+<meta property="og:url" content="https://cervezagua.github.io/Tickoshi/">
+<meta property="og:image" content="https://cervezagua.github.io/Tickoshi/screenshot.png">
+<meta property="og:image:width" content="659">
+<meta property="og:image:height" content="460">
+<meta property="og:image:alt" content="Tickoshi showing the Bitcoin price, fees, news and block height">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Tickoshi",
+  "description": "Free, open-source Bitcoin price ticker widget for the desktop, with mempool fees, block height, halving countdown and news.",
+  "applicationCategory": "FinanceApplication",
+  "operatingSystem": "Windows, macOS, Linux",
+  "url": "https://cervezagua.github.io/Tickoshi/",
+  "image": "https://cervezagua.github.io/Tickoshi/screenshot.png",
+  "downloadUrl": "https://github.com/cervezagua/Tickoshi/releases/latest",
+  "license": "https://opensource.org/licenses/MIT",
+  "isAccessibleForFree": true,
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  },
+  "author": {
+    "@type": "Person",
+    "name": "cervezagua",
+    "url": "https://github.com/cervezagua"
+  }
+}
+</script>
 <link rel="icon" href="icon.png">
 <style>
   :root { --face:#08080a; --card:#131417; --card2:#0b0b0d; --gold:#c9a84c; --gold2:#6a5820; --text:#f2f2f4; --dim:#9a9da6; }
@@ -16,6 +52,16 @@
   header img { width:72px; height:72px; }
   h1 { margin:10px 0 6px; font-size:1.9rem; letter-spacing:.01em; }
   header p { margin:0 auto; max-width:34rem; color:var(--dim); }
+  .shot { display:block; width:100%; max-width:659px; height:auto; margin:0 auto 24px; }
+  .get { text-align:center; margin:0 0 32px; }
+  .get a.btn { display:inline-block; background:var(--gold); color:#14110a; font-weight:600; text-decoration:none;
+               border-radius:8px; padding:10px 20px; margin:0 6px 10px; }
+  .about { max-width:42rem; margin:0 auto 44px; }
+  .about h2, #support h2.top { font-size:1.35rem; }
+  .about li { margin-bottom:6px; }
+  #support { scroll-margin-top:16px; }
+  #support > p { margin:0 auto 24px; max-width:34rem; text-align:center; color:var(--dim); }
+  #support h2.top { text-align:center; }
   .grid { display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); }
   .card { background:linear-gradient(var(--card),var(--card2)); border:1px solid var(--gold2);
           border-top-color:var(--gold); border-radius:12px; padding:18px 16px 16px; text-align:center;
@@ -41,9 +87,30 @@
 <main>
   <header>
     <img src="icon.png" alt="">
-    <h1>Support Tickoshi</h1>
-    <p>Tickoshi is free and open source. If it earns a spot on your desktop and you'd like to buy me a coffee, these go straight to me, with no platform in between.</p>
+    <h1>Tickoshi</h1>
+    <p>A live Bitcoin price ticker for your desktop. Free and open source, for Windows, macOS and Linux.</p>
   </header>
+  <img class="shot" src="screenshot.png" width="659" height="460" alt="Tickoshi Bitcoin price widget showing the BTC/USD price, mempool fees, news, price chart, Fear and Greed, block height and hashrate">
+  <p class="get">
+    <a class="btn" href="https://github.com/cervezagua/Tickoshi/releases/latest">Download</a>
+    <a class="btn" href="https://github.com/cervezagua/Tickoshi">Source on GitHub</a>
+  </p>
+  <section class="about">
+    <h2>What it shows</h2>
+    <ul>
+      <li>The Bitcoin (BTC) price in USD, EUR, GBP, JPY, TRY or RUB, on split-flap cards inspired by the BlockClock Mini</li>
+      <li>Mempool fees in sat/vB, mempool size, hashrate and the next difficulty change, from mempool.space</li>
+      <li>Block height, time since the last block and days to the next halving</li>
+      <li>A 24-hour price chart, 24h change, all-time high, sats per dollar and the Fear &amp; Greed index</li>
+      <li>Scrolling Bitcoin news headlines</li>
+    </ul>
+    <p>Pick the tiles you want, any size from 75% to 300%. No account or API key needed.</p>
+    <h2>On an old Android phone</h2>
+    <p>Tickoshi also runs as a full-screen Bitcoin clock on a phone with the PhoneBox app: see the <a href="https://github.com/cervezagua/Tickoshi/tree/main/phonebox">PhoneBox guide</a>.</p>
+  </section>
+  <section id="support">
+    <h2 class="top">Support Tickoshi</h2>
+    <p>Tickoshi is free and open source. If it earns a spot on your desktop and you'd like to buy me a coffee, these go straight to me, with no platform in between.</p>
   <div class="grid">
     <section class="card">
       <h2><span class="sym">&#9889;</span>Lightning</h2>
@@ -67,6 +134,7 @@
       <button type="button" data-copy="a-monero">Copy address</button>
     </section>
   </div>
+  </section>
   <footer>
     <p>Check the address in your wallet against the one shown here before sending.</p>
     <p><a href="https://github.com/cervezagua/Tickoshi">Back to Tickoshi on GitHub</a></p>
