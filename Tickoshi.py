@@ -1216,18 +1216,16 @@ def _fmt_signed_pct(v):
     return out
 
 def _fmt_fee(v):
-    """Format a sat/vB number the way mempool.space's homepage does (its
-    feeRounding pipe with dp=1), so the tiles read the same as the site: whole
-    numbers from 1 up, one decimal below that, two below 0.1. Halves round up,
-    as there; round() would send them to the even neighbour."""
+    """Format a sat/vB number: fractional below 10, integer above.
+    Also strips trailing .0 (e.g. 2.0 -> 2)."""
     if not isinstance(v, (int, float)):
         return None
-    n = int(v * 1000 + 0.5)   # the feed carries at most three decimals
-    if n >= 1000:
-        return str((n + 500) // 1000)
-    if n >= 100:
-        return f"{(n + 50) // 100 / 10:.1f}"
-    return f"{(n + 5) // 10 / 100:.2f}"
+    if v >= 10:
+        return int(round(v))
+    rounded = round(v, 1)
+    if rounded == int(rounded):
+        return int(rounded)
+    return rounded
 
 _DEBUG_LOG_MAX_LINES = 200
 _debug_log_lock = threading.Lock()
