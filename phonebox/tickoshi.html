@@ -669,6 +669,9 @@ document.addEventListener('visibilitychange', back);
 if (still.addEventListener) still.addEventListener('change', () => build());
 let resizing = 0;
 addEventListener('resize', () => { clearTimeout(resizing); resizing = setTimeout(build, 80); });
+// A fault in the phone's graphics chip wipes every canvas, the stored cards too, and the browser gives them back empty.
+// Draw it all anew, and once more later for any canvas that came back after the first.
+face.addEventListener('contextrestored', () => { for (const wait of [200, 3000]) setTimeout(build, wait); });
 /** Headlines, newest first, from lines of "title TAB date TAB bitcoin" (the last only for a feed that covers other coins). */
 function titles(text) {
   const rows = text.split('\n').map((line) => {
